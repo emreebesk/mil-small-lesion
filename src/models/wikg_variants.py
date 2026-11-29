@@ -1,0 +1,77 @@
+"""Resmi WiKG + tek tek açılıp kapatılabilen ablation bayrakları.
+
+Varsayılan değerler resmi kodla birebir aynı davranır (mean_mix=True, fix_einsum=False, self_gate=False).
+- mean_mix   : x = (x + x.mean) * 0.5 satırı.
+- fix_einsum : bilgi-farkındalıklı dikkat skorunu gerçek iç çarpım + 1/sqrt(C) ölçekle hesaplar.
+               Resmi kod 'ijkl,ijkm->ijk' yazıyor; bu (Σ Nb_h)·(Σ gate) demek, iç çarpım değil.
+- self_gate  : düğümün kendi temsilini (e_h) komşu karışımına karşı koruyan öğrenilen kapı.
+Her forward'da self.last_diag teşhis değerlerini tutar (dikkat doygunluğu, self'in top-k'da olma oranı).
+"""
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .wikg_official import WiKG
+
+
+class WiKGVariant(WiKG):
+    def __init__(self, *args, mean_mix: bool = True, fix_einsum: bool = False, self_gate: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.mean_mix, self.fix_einsum, self.self_gate = mean_mix, fix_einsum, self_gate
+        dim_hidden = self.W_head.out_features
+        if self_gate:
+            self.gate_self = nn.Linear(2 * dim_hidden, dim_hidden)
+        self.last_diag = {}
+
+    def forward(self, x):
+        if isinstance(x, dict):
+            x = x["feature"]
+        x = self._fc1(x)  # [1, N, C]
+        if self.mean_mix:
+            x = (x + x.mean(dim=1, keepdim=True)) * 0.5
+
+        e_h = self.W_head(x)
+        e_t = self.W_tail(x)
+        attn_logit = (e_h * self.scale) @ e_t.transpose(-2, -1)
+        topk_weight, topk_index = torch.topk(attn_logit, k=self.topk, dim=-1)
+        topk_index = topk_index.to(torch.long)
+        topk_index_expanded = topk_index.expand(e_t.size(0), -1, -1)
+        batch_indices = torch.arange(e_t.size(0)).view(-1, 1, 1).to(topk_index.device)
+        Nb_h = e_t[batch_indices, topk_index_expanded, :]
+
+        topk_prob = F.softmax(topk_weight, dim=2)
+        eh_r = torch.mul(topk_prob.unsqueeze(-1), Nb_h) + torch.matmul((1 - topk_prob).unsqueeze(-1), e_h.unsqueeze(2))
+        e_h_expand = e_h.unsqueeze(2).expand(-1, -1, self.topk, -1)
+        gate = torch.tanh(e_h_expand + eh_r)
+        if self.fix_einsum:
+            ka_weight = torch.einsum("ijkl,ijkl->ijk", Nb_h, gate) * self.scale
+        else:
+            ka_weight = torch.einsum("ijkl,ijkm->ijk", Nb_h, gate)  # resmi kod
+        ka_prob = F.softmax(ka_weight, dim=2).unsqueeze(dim=2)
+
+        with torch.no_grad():
+            p = ka_prob.squeeze(2)[0]                                   # [N, k]
+            n = p.shape[0]
+            self_idx = torch.arange(n, device=topk_index.device).unsqueeze(1)
+            self.last_diag = {
+                "ka_max_mean": p.max(-1).values.mean().item(),       # 1'e yakınsa dikkat tek komşuya kilitlenmiş
+                "ka_entropy_mean": (-(p.clamp_min(1e-12).log() * p).sum(-1)).mean().item(),  # maks = log(k)
+                "self_in_topk": (topk_index[0] == self_idx).any(-1).float().mean().item(),
+            }
+
+        e_Nh = torch.matmul(ka_prob, Nb_h).squeeze(dim=2)
+        if self.agg_type == "gcn":
+            embedding = self.activation(self.linear(e_h + e_Nh))
+        elif self.agg_type == "sage":
+            embedding = self.activation(self.linear(torch.cat([e_h, e_Nh], dim=2)))
+        else:  # bi-interaction
+            embedding = self.activation(self.linear1(e_h + e_Nh)) + self.activation(self.linear2(e_h * e_Nh))
+
+        if self.self_gate:
+            g = torch.sigmoid(self.gate_self(torch.cat([e_h, embedding], dim=-1)))
+            embedding = g * e_h + (1 - g) * embedding
+
+        h = self.message_dropout(embedding)
+        h = self.readout(h.squeeze(0), batch=None)
+        h = self.norm(h)
+        return self.fc(h)

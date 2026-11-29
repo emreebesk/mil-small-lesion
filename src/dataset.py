@@ -1,0 +1,66 @@
+"""Slayt başına öznitelik torbası (bag) yükleyici.
+
+Öznitelik dosyası formatı (.pt ya da .h5) CONCH.zip açılınca kesinleşecek; ikisi de destekleniyor.
+"""
+import glob
+import os
+
+import h5py
+import numpy as np
+import pandas as pd
+import torch
+from torch.utils.data import Dataset
+
+FEATURE_KEYS = ("features", "feats", "feature", "x")
+
+
+def index_features(feat_dir: str) -> dict:
+    """slayt adı -> öznitelik dosyası yolu."""
+    paths = {}
+    for ext in ("pt", "h5"):
+        for f in glob.glob(os.path.join(feat_dir, "**", f"*.{ext}"), recursive=True):
+            paths[os.path.splitext(os.path.basename(f))[0]] = f
+    return paths
+
+
+def load_features(path: str) -> torch.Tensor:
+    if path.endswith(".pt"):
+        obj = torch.load(path, map_location="cpu", weights_only=False)
+        if isinstance(obj, dict):
+            key = next((k for k in FEATURE_KEYS if k in obj), None)
+            if key is None:
+                raise KeyError(f"{path}: öznitelik anahtarı bulunamadı, anahtarlar: {list(obj)}")
+            obj = obj[key]
+        x = torch.as_tensor(obj)
+    else:
+        with h5py.File(path, "r") as h:
+            key = next((k for k in FEATURE_KEYS if k in h), None)
+            if key is None:
+                raise KeyError(f"{path}: öznitelik anahtarı bulunamadı, anahtarlar: {list(h.keys())}")
+            x = torch.from_numpy(h[key][:])
+    x = x.float()
+    return x.squeeze(0) if x.dim() == 3 else x  # [N, C]
+
+
+class BagDataset(Dataset):
+    def __init__(self, split_csv: str, split: str, feat_dir: str, max_patches: int | None = None, seed: int = 0):
+        df = pd.read_csv(split_csv)
+        self.df = df[df["split"] == split].reset_index(drop=True)
+        idx = index_features(feat_dir)
+        missing = [s for s in self.df["slide"] if s not in idx]
+        if missing:
+            raise FileNotFoundError(f"{split}: {len(missing)} slaytın özniteliği yok, ör. {missing[:3]}")
+        self.paths = [idx[s] for s in self.df["slide"]]
+        self.max_patches = max_patches
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self):
+        return len(self.df)
+
+    def __getitem__(self, i):
+        x = load_features(self.paths[i])
+        if self.max_patches and x.shape[0] > self.max_patches:
+            # Bellek için rastgele alt örnekleme (sadece eğitimde kullan, deney günlüğüne yaz).
+            sel = np.sort(self.rng.choice(x.shape[0], self.max_patches, replace=False))
+            x = x[torch.from_numpy(sel)]
+        return x, int(self.df.at[i, "label"]), self.df.at[i, "slide"]

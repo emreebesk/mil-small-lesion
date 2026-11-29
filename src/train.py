@@ -1,0 +1,130 @@
+"""MIL eğitimi. Örnek:
+python -m src.train --model abmil --split-csv splits/split0.csv --feat-dir /content/feats/CONCH --out results/abmil_s0
+python -m src.train --model wikg_var --fix-einsum --split-csv splits/split0.csv --feat-dir ... --out results/wikg_fix_s0
+"""
+import argparse
+import json
+import os
+import random
+import time
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn.functional as F
+
+from .dataset import BagDataset
+from .evaluate import LABEL_NAMES, compute_metrics, format_metrics
+from .models import build_model
+
+
+def set_seed(seed):
+    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); torch.cuda.manual_seed_all(seed)
+
+
+@torch.no_grad()
+def predict(model, ds, device, collect_diag=False):
+    model.eval()
+    rows, diags = [], []
+    for i in range(len(ds)):
+        x, y, slide = ds[i]
+        logits = model(x.unsqueeze(0).to(device))
+        prob = torch.softmax(logits.float(), -1).squeeze(0).cpu().numpy()
+        rows.append({"slide": slide, "label": y, **{f"p_{n}": p for n, p in zip(LABEL_NAMES, prob)}})
+        if collect_diag and getattr(model, "last_diag", None):
+            diags.append({"slide": slide, **model.last_diag})
+    df = pd.DataFrame(rows)
+    metrics = compute_metrics(df["label"], df[[f"p_{n}" for n in LABEL_NAMES]].values)
+    return metrics, df, pd.DataFrame(diags)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True, choices=["abmil", "wikg", "wikg_var"])
+    ap.add_argument("--split-csv", required=True)
+    ap.add_argument("--feat-dir", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--epochs", type=int, default=50)
+    ap.add_argument("--patience", type=int, default=10, help="val macro-F1 iyileşmezse erken dur")
+    ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--wd", type=float, default=1e-5)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max-patches", type=int, default=None, help="sadece eğitimde rastgele alt örnekleme")
+    ap.add_argument("--topk", type=int, default=6)
+    ap.add_argument("--no-mean-mix", action="store_true")
+    ap.add_argument("--fix-einsum", action="store_true")
+    ap.add_argument("--self-gate", action="store_true")
+    ap.add_argument("--class-weights", action="store_true", help="ters frekans sınıf ağırlıkları")
+    ap.add_argument("--wandb", action="store_true")
+    a = ap.parse_args()
+
+    os.makedirs(a.out, exist_ok=True)
+    set_seed(a.seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    tr = BagDataset(a.split_csv, "train", a.feat_dir, max_patches=a.max_patches, seed=a.seed)
+    va = BagDataset(a.split_csv, "val", a.feat_dir)
+    te = BagDataset(a.split_csv, "test", a.feat_dir)
+    dim_in = tr[0][0].shape[1]
+    print(f"train/val/test = {len(tr)}/{len(va)}/{len(te)} | dim_in={dim_in} | device={device}")
+
+    model = build_model(a.model, dim_in, topk=a.topk, mean_mix=not a.no_mean_mix,
+                        fix_einsum=a.fix_einsum, self_gate=a.self_gate).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+    weight = None
+    if a.class_weights:
+        counts = np.bincount(tr.df["label"], minlength=len(LABEL_NAMES))
+        weight = torch.tensor(counts.sum() / (len(counts) * np.maximum(counts, 1)), dtype=torch.float, device=device)
+
+    cfg = {**vars(a), "dim_in": dim_in, "n_params": sum(p.numel() for p in model.parameters())}
+    json.dump(cfg, open(os.path.join(a.out, "config.json"), "w"), indent=2)
+    run = None
+    if a.wandb:
+        import wandb
+        run = wandb.init(project="mil-small-lesion", name=os.path.basename(a.out), config=cfg)
+
+    best, best_ep, wait = -1.0, -1, 0
+    ckpt = os.path.join(a.out, "best.pt")
+    for ep in range(a.epochs):
+        model.train()
+        t0, losses = time.time(), []
+        for i in np.random.permutation(len(tr)):
+            x, y, _ = tr[i]
+            logits = model(x.unsqueeze(0).to(device))
+            loss = F.cross_entropy(logits, torch.tensor([y], device=device), weight=weight)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            losses.append(loss.item())
+        vm, _, _ = predict(model, va, device)
+        print(f"ep {ep:02d} loss={np.mean(losses):.4f} val macroF1={vm['macro_f1']:.3f} "
+              f"recall_itc={vm['recall_itc']:.2f} ({time.time() - t0:.0f}s)")
+        if run:
+            run.log({"epoch": ep, "train_loss": np.mean(losses),
+                     **{f"val_{k}": v for k, v in vm.items() if k != "confusion"}})
+        if vm["macro_f1"] > best:
+            best, best_ep, wait = vm["macro_f1"], ep, 0
+            torch.save(model.state_dict(), ckpt)
+        else:
+            wait += 1
+            if wait >= a.patience:
+                print(f"erken durdurma: en iyi epoch {best_ep}")
+                break
+
+    model.load_state_dict(torch.load(ckpt, map_location=device))
+    results = {"best_epoch": best_ep}
+    for name, ds in [("val", va), ("test", te)]:
+        m, preds, diag = predict(model, ds, device, collect_diag=True)
+        preds.to_csv(os.path.join(a.out, f"preds_{name}.csv"), index=False)
+        if len(diag):
+            diag.to_csv(os.path.join(a.out, f"diag_{name}.csv"), index=False)
+        results[name] = m
+        print(f"\n[{name}] {format_metrics(m)}")
+    json.dump(results, open(os.path.join(a.out, "metrics.json"), "w"), indent=2)
+    if run:
+        run.summary.update({f"test_{k}": v for k, v in results["test"].items() if k != "confusion"})
+        run.finish()
+
+
+if __name__ == "__main__":
+    main()

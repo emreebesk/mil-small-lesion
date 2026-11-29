@@ -1,0 +1,17 @@
+https://download.scidb.cn/download?fileId=11456edc5d3c21f45da53b9f68dd293b&path=/V3/Camelyon+/feature-files/CONCH-V1.5.zip&fileName=CONCH-V1.5.zip
+https://download.scidb.cn/download?fileId=8849c62ea4d709de1cc1c770623ada19&path=/V3/Camelyon+/feature-files/CONCH.zip&fileName=CONCH.zip
+https://download.scidb.cn/download?fileId=9e45b5549f2cbc7b58515d69ad8ba4ae&path=/V3/Camelyon+/feature-files/Chief.zip&fileName=Chief.zip
+https://download.scidb.cn/download?fileId=5d6dd292dad48192bd9fa20d2c6ab644&path=/V3/Camelyon+/feature-files/Ctranspath.zip&fileName=Ctranspath.zip
+https://download.scidb.cn/download?fileId=1abdbdc2f3bae8081a01de0baf929c2c&path=/V3/Camelyon+/feature-files/GIgapath.zip&fileName=GIgapath.zip
+https://download.scidb.cn/download?fileId=0e606888f3a231af5e43d47781931a42&path=/V3/Camelyon+/feature-files/PLIP.zip&fileName=PLIP.zip
+https://download.scidb.cn/download?fileId=9b0a6fdbe5840d9339d93e0e3e9ce320&path=/V3/Camelyon+/feature-files/Prism.zip&fileName=Prism.zip
+https://download.scidb.cn/download?fileId=c58264ad89be2d1ed421004b8ff47876&path=/V3/Camelyon+/feature-files/ResNet-50.zip&fileName=ResNet-50.zip
+https://download.scidb.cn/download?fileId=0d03cc26ad1b155179bb6559e06116ab&path=/V3/Camelyon+/feature-files/Titan.zip&fileName=Titan.zip
+https://download.scidb.cn/download?fileId=7db555395a9da633bdc689ab4ca20410&path=/V3/Camelyon+/feature-files/UNI.zip&fileName=UNI.zip
+https://download.scidb.cn/download?fileId=260ade7cc6a89a61ecdac716b84a7581&path=/V3/Camelyon+/feature-files/VIT-S.zip&fileName=VIT-S.zip
+https://download.scidb.cn/download?fileId=d74b668193c33f51c579c9d88297e502&path=/V3/Camelyon+/feature-files/Virchow.zip&fileName=Virchow.zip
+https://download.scidb.cn/download?fileId=629301dd33f64f107eb089acd24c5349&path=/V3/Camelyon+/h5py-files/h5py-files.zip&fileName=h5py-files.zip
+https://download.scidb.cn/download?fileId=643c340e6467ffe84b4fb8c232e7b2a5&path=/V3/Camelyon+/name-convert/name-convert.xlsx&fileName=name-convert.xlsx
+https://download.scidb.cn/download?fileId=800345ae360f6cd60d32df93f22fa4e3&path=/V3/Camelyon+/pixel-annotations/pxiel-annotations.zip&fileName=pxiel-annotations.zip
+https://download.scidb.cn/download?fileId=27a9c1a8432af08cbb2687da730cf38f&path=/V3/Camelyon+/slide-lables/Camelyon+(2-classes).xlsx&fileName=Camelyon%2B%282-classes%29.xlsx
+https://download.scidb.cn/download?fileId=ec876cb46d395a9f98b065f74ea86baa&path=/V3/Camelyon+/slide-lables/Camelyon+(4-classes).xlsx&fileName=Camelyon%2B%284-classes%29.xlsx
