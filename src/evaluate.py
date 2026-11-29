@@ -26,6 +26,13 @@ def compute_metrics(y_true, y_prob) -> dict:
         m["macro_auc_ovr"] = roc_auc_score(y_true, y_prob, multi_class="ovr", labels=labels)
     except ValueError:
         m["macro_auc_ovr"] = float("nan")
+    # Eşikten bağımsız küçük lezyon metrikleri: model ITC'yi argmax ile hiç seçmese bile
+    # ITC slaytlarına negatiflerden daha yüksek "tümör" olasılığı veriyor mu?
+    tumor_score = 1 - y_prob[:, 0]
+    for k, n in [(1, "itc"), (2, "micro"), (3, "macro")]:
+        mask = (y_true == 0) | (y_true == k)
+        m[f"auc_{n}_vs_neg"] = (roc_auc_score(y_true[mask] == k, tumor_score[mask])
+                                if (y_true == k).any() else float("nan"))
     return m
 
 
@@ -34,4 +41,15 @@ def format_metrics(m: dict) -> str:
     cm = "\n".join("   " + " ".join(f"{v:4d}" for v in row) for row in m["confusion"])
     return (f"macro-F1={m['macro_f1']:.3f} QWK={m['qwk']:.3f} bAcc={m['balanced_acc']:.3f} "
             f"AUC(ovr)={m['macro_auc_ovr']:.3f} AUC(ikili)={m['binary_auc']:.3f}\n"
+            f"  tümör-negatif AUC: ITC={m['auc_itc_vs_neg']:.3f} mikro={m['auc_micro_vs_neg']:.3f} makro={m['auc_macro_vs_neg']:.3f}\n"
             f"  duyarlılık: {rec}\n  karışıklık (satır=gerçek N/ITC/Mi/Ma):\n{cm}")
+
+
+if __name__ == "__main__":
+    # Kayıtlı tahminlerden metrikleri yeniden hesapla: python -m src.evaluate results/abmil_s0/preds_test.csv
+    import sys
+    import pandas as pd
+    for path in sys.argv[1:]:
+        df = pd.read_csv(path)
+        print(path)
+        print(format_metrics(compute_metrics(df["label"], df[[f"p_{n}" for n in LABEL_NAMES]].values)))
