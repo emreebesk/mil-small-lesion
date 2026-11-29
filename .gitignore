@@ -1,0 +1,12 @@
+﻿data/
+results/*
+!results/.gitkeep
+wandb/
+*.pt
+*.pth
+*.h5
+*.xlsx
+*.xml
+__pycache__/
+.ipynb_checkpoints/
+.env
