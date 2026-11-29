@@ -2,8 +2,9 @@
 
 Varsayılan değerler resmi kodla birebir aynı davranır (mean_mix=True, fix_einsum=False, self_gate=False).
 - mean_mix   : x = (x + x.mean) * 0.5 satırı.
-- fix_einsum : bilgi-farkındalıklı dikkat skorunu gerçek iç çarpım + 1/sqrt(C) ölçekle hesaplar.
+- fix_einsum : dikkat skorunu makaledeki formülle hesaplar: u = t_jᵀ tanh(h_i + r_ij) (iç çarpım).
                Resmi kod 'ijkl,ijkm->ijk' yazıyor; bu (Σ Nb_h)·(Σ gate) demek, iç çarpım değil.
+- ka_scale   : (bizim eklememiz, makalede yok) skoru 1/sqrt(C) ile ölçekler; softmax doygunluğunu azaltır.
 - self_gate  : düğümün kendi temsilini (e_h) komşu karışımına karşı koruyan öğrenilen kapı.
 Her forward'da self.last_diag teşhis değerlerini tutar (dikkat doygunluğu, self'in top-k'da olma oranı).
 """
@@ -15,9 +16,9 @@ from .wikg_official import WiKG
 
 
 class WiKGVariant(WiKG):
-    def __init__(self, *args, mean_mix: bool = True, fix_einsum: bool = False, self_gate: bool = False, **kwargs):
+    def __init__(self, *args, mean_mix: bool = True, fix_einsum: bool = False, ka_scale: bool = False, self_gate: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
-        self.mean_mix, self.fix_einsum, self.self_gate = mean_mix, fix_einsum, self_gate
+        self.mean_mix, self.fix_einsum, self.ka_scale, self.self_gate = mean_mix, fix_einsum, ka_scale, self_gate
         dim_hidden = self.W_head.out_features
         if self_gate:
             self.gate_self = nn.Linear(2 * dim_hidden, dim_hidden)
@@ -44,9 +45,11 @@ class WiKGVariant(WiKG):
         e_h_expand = e_h.unsqueeze(2).expand(-1, -1, self.topk, -1)
         gate = torch.tanh(e_h_expand + eh_r)
         if self.fix_einsum:
-            ka_weight = torch.einsum("ijkl,ijkl->ijk", Nb_h, gate) * self.scale
+            ka_weight = torch.einsum("ijkl,ijkl->ijk", Nb_h, gate)  # makaledeki formül
         else:
             ka_weight = torch.einsum("ijkl,ijkm->ijk", Nb_h, gate)  # resmi kod
+        if self.ka_scale:
+            ka_weight = ka_weight * self.scale
         ka_prob = F.softmax(ka_weight, dim=2).unsqueeze(dim=2)
 
         with torch.no_grad():

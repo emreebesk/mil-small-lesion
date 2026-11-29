@@ -46,13 +46,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--epochs", type=int, default=50)
     ap.add_argument("--patience", type=int, default=10, help="val macro-F1 iyileşmezse erken dur")
-    ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--lr", type=float, default=1e-4, help="WiKG makalesindeki değer")
     ap.add_argument("--wd", type=float, default=1e-5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-patches", type=int, default=None, help="sadece eğitimde rastgele alt örnekleme")
     ap.add_argument("--topk", type=int, default=6)
     ap.add_argument("--no-mean-mix", action="store_true")
-    ap.add_argument("--fix-einsum", action="store_true")
+    ap.add_argument("--fix-einsum", action="store_true", help="makaledeki iç çarpım formülü")
+    ap.add_argument("--ka-scale", action="store_true", help="1/sqrt(C) ölçek (makalede yok)")
     ap.add_argument("--self-gate", action="store_true")
     ap.add_argument("--class-weights", action="store_true", help="ters frekans sınıf ağırlıkları")
     ap.add_argument("--wandb", action="store_true")
@@ -69,7 +70,7 @@ def main():
     print(f"train/val/test = {len(tr)}/{len(va)}/{len(te)} | dim_in={dim_in} | device={device}")
 
     model = build_model(a.model, dim_in, topk=a.topk, mean_mix=not a.no_mean_mix,
-                        fix_einsum=a.fix_einsum, self_gate=a.self_gate).to(device)
+                        fix_einsum=a.fix_einsum, ka_scale=a.ka_scale, self_gate=a.self_gate).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     weight = None
     if a.class_weights:
