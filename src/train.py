@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--fix-einsum", action="store_true", help="makaledeki iç çarpım formülü")
     ap.add_argument("--ka-scale", action="store_true", help="1/sqrt(C) ölçek (makalede yok)")
     ap.add_argument("--self-gate", action="store_true")
+    ap.add_argument("--chunk", type=int, default=0, help="wikg_var: değerlendirmede komşu hesabını bu kadar satırlık parçalarla yap (bellek)")
     ap.add_argument("--class-weights", action="store_true", help="ters frekans sınıf ağırlıkları")
     ap.add_argument("--wandb", action="store_true")
     a = ap.parse_args()
@@ -70,7 +71,8 @@ def main():
     print(f"train/val/test = {len(tr)}/{len(va)}/{len(te)} | dim_in={dim_in} | device={device}")
 
     model = build_model(a.model, dim_in, topk=a.topk, mean_mix=not a.no_mean_mix,
-                        fix_einsum=a.fix_einsum, ka_scale=a.ka_scale, self_gate=a.self_gate).to(device)
+                        fix_einsum=a.fix_einsum, ka_scale=a.ka_scale, self_gate=a.self_gate,
+                        chunk=a.chunk).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     weight = None
     if a.class_weights:
