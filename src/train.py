@@ -1,6 +1,12 @@
 """MIL eğitimi. Örnek:
 python -m src.train --model abmil --split-csv splits/split0.csv --feat-dir /content/feats/CONCH --out results/abmil_s0
 python -m src.train --model wikg_var --fix-einsum --split-csv splits/split0.csv --feat-dir ... --out results/wikg_fix_s0
+
+Sabit epoch protokolü (Hafta 3, P0): --patience 0 --save-epoch-preds
+  Erken durdurma kapalı; her epoch sonunda val ve test olasılıkları preds_epochs_{val,test}.csv'ye,
+  epoch özetleri history.csv'ye yazılır. Epoch seçimi sonradan src/select_epoch.py ile,
+  önceden yazılmış kurallarla yapılır. best.pt / preds_test.csv eski kurala (val macro-F1) göre
+  kaydedilmeye devam eder; eski analizlerle uyum için.
 """
 import argparse
 import json
@@ -34,7 +40,9 @@ def predict(model, ds, device, collect_diag=False):
         if collect_diag and getattr(model, "last_diag", None):
             diags.append({"slide": slide, **model.last_diag})
     df = pd.DataFrame(rows)
-    metrics = compute_metrics(df["label"], df[[f"p_{n}" for n in LABEL_NAMES]].values)
+    probs = df[[f"p_{n}" for n in LABEL_NAMES]].values
+    metrics = compute_metrics(df["label"], probs)
+    metrics["nll"] = float(-np.log(np.clip(probs[np.arange(len(df)), df["label"].values], 1e-12, None)).mean())
     return metrics, df, pd.DataFrame(diags)
 
 
@@ -45,7 +53,9 @@ def main():
     ap.add_argument("--feat-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--epochs", type=int, default=50)
-    ap.add_argument("--patience", type=int, default=10, help="val macro-F1 iyileşmezse erken dur")
+    ap.add_argument("--patience", type=int, default=10, help="val macro-F1 iyileşmezse erken dur; 0 = kapalı")
+    ap.add_argument("--save-epoch-preds", action="store_true",
+                    help="her epoch val ve test olasılıklarını kaydet (sonradan epoch seçimi için)")
     ap.add_argument("--lr", type=float, default=1e-4, help="WiKG makalesindeki değer")
     ap.add_argument("--wd", type=float, default=1e-5)
     ap.add_argument("--seed", type=int, default=0)
@@ -55,6 +65,8 @@ def main():
     ap.add_argument("--fix-einsum", action="store_true", help="makaledeki iç çarpım formülü")
     ap.add_argument("--ka-scale", action="store_true", help="1/sqrt(C) ölçek (makalede yok)")
     ap.add_argument("--self-gate", action="store_true")
+    ap.add_argument("--pool", default="attn", choices=["attn", "mean", "max"],
+                    help="WiKG okuma katmanı; yazarların son modeli 'mean' (GitHub issue #5)")
     ap.add_argument("--chunk", type=int, default=0, help="wikg_var: değerlendirmede komşu hesabını bu kadar satırlık parçalarla yap (bellek)")
     ap.add_argument("--class-weights", action="store_true", help="ters frekans sınıf ağırlıkları")
     ap.add_argument("--wandb", action="store_true")
@@ -72,7 +84,7 @@ def main():
 
     model = build_model(a.model, dim_in, topk=a.topk, mean_mix=not a.no_mean_mix,
                         fix_einsum=a.fix_einsum, ka_scale=a.ka_scale, self_gate=a.self_gate,
-                        chunk=a.chunk).to(device)
+                        chunk=a.chunk, pool=a.pool).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     weight = None
     if a.class_weights:
@@ -87,6 +99,7 @@ def main():
         run = wandb.init(project="mil-small-lesion", name=os.path.basename(a.out), config=cfg)
 
     best, best_ep, wait = -1.0, -1, 0
+    history, ep_val, ep_test = [], [], []
     ckpt = os.path.join(a.out, "best.pt")
     for ep in range(a.epochs):
         model.train()
@@ -99,18 +112,28 @@ def main():
             loss.backward()
             opt.step()
             losses.append(loss.item())
-        vm, _, _ = predict(model, va, device)
+        vm, vdf, _ = predict(model, va, device)
+        hist = {"epoch": ep, "train_loss": float(np.mean(losses)),
+                **{f"val_{k}": v for k, v in vm.items() if k != "confusion"}}
+        if a.save_epoch_preds:
+            tm, tdf, _ = predict(model, te, device)
+            hist.update({f"test_{k}": v for k, v in tm.items() if k != "confusion"})
+            ep_val.append(vdf.assign(epoch=ep)); ep_test.append(tdf.assign(epoch=ep))
+            pd.concat(ep_val).to_csv(os.path.join(a.out, "preds_epochs_val.csv"), index=False)
+            pd.concat(ep_test).to_csv(os.path.join(a.out, "preds_epochs_test.csv"), index=False)
+        history.append(hist)
+        pd.DataFrame(history).to_csv(os.path.join(a.out, "history.csv"), index=False)
         print(f"ep {ep:02d} loss={np.mean(losses):.4f} val macroF1={vm['macro_f1']:.3f} "
+              f"valAUC={vm['macro_auc_ovr']:.3f} valNLL={vm['nll']:.3f} "
               f"recall_itc={vm['recall_itc']:.2f} ({time.time() - t0:.0f}s)")
         if run:
-            run.log({"epoch": ep, "train_loss": np.mean(losses),
-                     **{f"val_{k}": v for k, v in vm.items() if k != "confusion"}})
+            run.log({k: v for k, v in hist.items()})
         if vm["macro_f1"] > best:
             best, best_ep, wait = vm["macro_f1"], ep, 0
             torch.save(model.state_dict(), ckpt)
         else:
             wait += 1
-            if wait >= a.patience:
+            if a.patience > 0 and wait >= a.patience:
                 print(f"erken durdurma: en iyi epoch {best_ep}")
                 break
 
