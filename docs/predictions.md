@@ -107,3 +107,24 @@ RLT (ICLR 2027 başvurusu) ve Dual-HGNet (CVPR 2026) ITC'yi argmax F1 ile raporl
 WiKG ITC F1'de ABMIL'in önünde (15,1'e 0). Bizim tahminlerimizde ITC argmax F1/recall/precision,
 ITC OvR AUC ve ITC slaytlarının atandığı sınıflar `src/checks.py` ile raporlanır. Karışıklık
 matrisleri daha önce ekrana basıldığı için bu bir öngörü değildir.
+
+## K1 ve ek kontrollerin sonucu (3 Aralık 2026, eski koşular, 3 seed; `checks_eski.txt`)
+
+Bunlar öngörü değil, sonradan yapılan kontroller.
+
+- **ITC argmax F1:** ABMIL 0,012 (koşu başına toplam ~1 ITC tahmini), WiKG k=6 0,119
+  (~13 ITC tahmini, 54 ITC slaytının ~4'ü doğru). RLT'deki desenle aynı (WiKG 15,1'e ABMIL 0).
+  Aynı tahminlerde ITC OvR AUC ABMIL 0,767, WiKG 0,715; tümör-negatif AUC de ABMIL lehine.
+  Yani bizim veride karar (argmax F1) ve ayırt etme (AUC) ters yönde. İki model de ITC
+  slaytlarının ~42'sini negatif sanıyor.
+- **Kat içi tümör-negatif AUC (ITC, WiKG − ABMIL):** k=2 -0,009 [-0,067, +0,043];
+  k=6 -0,054 [-0,101, -0,006]; k=12 +0,009 [-0,036, +0,051]; k=32 -0,016 [-0,069, +0,036].
+  Birleştirilmiş OOF'ta her k'da görülen farkın (-0,03 ile -0,11) bir kısmı, katların farklı
+  kalibre olmuş modellerini birleştirmekten geliyor. P1 sonucundaki "WiKG her k'da geride"
+  ifadesi kat içi ölçümde yalnızca k=6 için geçerli. Mikro ve makroda fark yok.
+- **Yama sayısı <= 12.000 olan slaytlar (birleştirilmiş OOF):** ITC farkı k=6 -0,086
+  [-0,151, -0,021], k=32 -0,111 [-0,191, -0,037], k=2 -0,036, k=12 -0,026; tüm veridekine
+  benzer. Eğitim (en fazla 12.000 yama) ile test arasındaki çizge yoğunluğu farkı ITC farkını
+  açıklamıyor.
+- **Seçilen epoch (val macro-F1):** WiKG'de 50 koşu-bölünmenin 4'ünde epoch 0-1
+  (k=12 s3, k=32 s1 ve s3, k=6 seed2 s1); ABMIL'de 15'in hiçbirinde (en erken epoch 4).
