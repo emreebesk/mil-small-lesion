@@ -128,3 +128,55 @@ Bunlar öngörü değil, sonradan yapılan kontroller.
   açıklamıyor.
 - **Seçilen epoch (val macro-F1):** WiKG'de 50 koşu-bölünmenin 4'ünde epoch 0-1
   (k=12 s3, k=32 s1 ve s3, k=6 seed2 s1); ABMIL'de 15'in hiçbirinde (en erken epoch 4).
+
+## P0, P2a, P2b, P4 sonuçları (4 Aralık 2026; seed 0, 50 sabit epoch; `results/sel/`)
+
+Bütün farklar tümör-negatif AUC, OOF birleştirilmiş, %95 bootstrap GA. Tek seed olduğu için GA'lar geniş.
+
+**P0 — WiKG k=6 − ABMIL, ITC**
+
+| kural | ITC farkı |
+|---|---|
+| auc (birincil) | -0,030 [-0,112, +0,052] |
+| nll | -0,017 [-0,081, +0,047] |
+| f1 | -0,050 [-0,139, +0,033] |
+| f1_floor5 | -0,050 (f1 ile aynı epoch'lar seçildi) |
+| last | -0,067 [-0,146, +0,017] |
+
+- Ölçüt 1 (birincil <= -0,03): tam eşikte (-0,030); yuvarlamaya bağlı, açıkça sağlandı denemez.
+- Ölçüt 2 (en az 4 kuralda < 0): sağlandı (5/5).
+- Ölçüt 3 (mikro ve makro |fark| < 0,02): makro sağlandı (-0,000); mikro sağlanmadı
+  (-0,027 [-0,047, -0,009]).
+- Ölçüt 4 (kat içi < 0): sağlandı (-0,037 [-0,092, +0,018]).
+- Yanlışlama koşulu tetiklenmedi. Farkın yönü kuraldan bağımsız; büyüklüğü küçük ve tek seed'de
+  GA 0'ı kapsıyor. Yeni: temiz protokolde mikroda da fark var (kat içi -0,022 [-0,043, -0,003]);
+  eski koşularda yoktu.
+
+**P2a — mean_mix kapalı − WiKG k=6 (birincil kural)**: ITC -0,020 [-0,101, +0,057].
+Öngörü (>= +0,02) tutmadı, yanlışlama eşiğinin (< +0,01) altında kaldı: **yanlışlandı**.
+Slayt ortalamasıyla karıştırma ITC kaybının kaynağı değil. Etkin komşu 1,19 -> 1,10 (öngörüldüğü
+gibi belirgin değişmedi). Mikro +0,001, makro -0,001.
+Sonradan not: nll ve f1 kurallarında fark pozitif (+0,020, +0,061). Birincil kural önceden
+seçildiği için hüküm değişmez.
+
+**P2b — makaledeki dikkat formülü − WiKG k=6 (birincil kural)**
+- Mekanizma: etkin komşu 1,19 -> 5,97; dikkat k=6 komşuya neredeyse eşit dağılıyor (maks dikkat
+  0,94 -> 0,19). Öngörü (>= 2,5) sağlandı.
+- Sonuç: ITC +0,019 [-0,057, +0,091]. Öngörülen "<= +0,01" sağlanmadı; yanlışlama eşiğine
+  (>= +0,03) de ulaşmadı: **kararsız**. Kat içi nokta tahminleri 0,796'ya 0,760 (+0,036;
+  eşleştirilmiş GA hesaplanmadı).
+- İddia C ölçütü (|fark| >= 0,03, birincil kural) karşılanmadı: formül farkı makalede dipnot.
+- Sonradan yorum: dikkat 1 komşudan 6 komşuya yayıldığı halde ITC kötüleşmedi. "Komşu karışımı
+  ITC'yi seyreltir" hipotezinin basit hali desteklenmiyor.
+- Etkin komşu ölçümü, eski kurala (val macro-F1) göre kaydedilen checkpoint'ten.
+
+**P4 — mean pooling − attn, WiKG k=6 (birincil kural)**: ITC -0,052 [-0,144, +0,038]
+(öngörü <= -0,03: sağlandı), mikro -0,025 (<= +0,01: sağlandı), makro -0,000 (sağlandı).
+Yanlışlama tetiklenmedi: **desteklendi** (tek seed, GA 0'ı kapsıyor). ABMIL'e karşı mean pooling:
+ITC -0,082 [-0,152, -0,011], kat içi -0,089 [-0,151, -0,032]; ITC slaytlarının 52/54'ü negatif
+tahmin ediliyor.
+
+**K1 tekrarı (sonradan, birincil kural)**: ITC argmax F1 ABMIL 0,036, WiKG k=6 0,030, mean_mix
+kapalı 0,092, mean pooling 0,031, formül düzeltilmiş 0,121. Eski koşulardaki "WiKG F1'de ABMIL'in
+önünde" deseni (0,119'a 0,012) bu seed'de tekrarlanmadı. ITC F1 bütün modellerde 0-0,12 arasında
+ve bir-iki slayta bağlı.
