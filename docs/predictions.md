@@ -272,3 +272,17 @@ Karar kuralı:
 - Δ >= +0,10 ve alt sınır > 0: P5 hükmü oracle'ın zayıflığından. Yöntem MIL tarafında, negatif
   slaytlardaki benzer yamaları bastırma yönünde aranır.
 - Arada: ikisi birlikte sürdürülür.
+
+## P7a sonucu (4 Aralık 2026; `results/oracle_hn50/summary.txt`, 16 dk)
+
+**Tuttu.** Δ ITC (zor negatifli oracle LR maks − ABMIL, kat içi) = +0,029 [-0,027, +0,081] < +0,05.
+Karar kuralı: tavan kabul; öznitelik karşılaştırmasına geçilir.
+- Zor negatifler oracle'ı yükseltti: ITC 0,773 -> 0,827. Artış çekirdek yaması olan 33 slaytta
+  (0,804 -> 0,866; ABMIL 0,821); çekirdeksiz 14 slaytta oracle ABMIL'le aynı (0,788'e 0,797).
+- Mikro: Δ -0,010 [-0,029, +0,007]; mikroda da tavanda.
+- Tümör yamasını ilk %1'e koyma: %91 -> %96; ilk sıraya: %62 -> %70.
+
+Sonradan yorum (öngörü değil): CONCH 20x'te piksel etiketi ve zor negatifle bile ITC'de ABMIL'in
+üstünde en fazla ~0,03-0,05 yer var. Bu, 54 ITC slaytıyla elde ettiğimiz GA genişliği kadar
+(±0,05-0,08). MIL tarafında bir yöntemin ITC kazancı bu veri ve öznitelikle istatistiksel olarak
+gösterilemeyecek kadar küçük kalır. Tek tur madencilik yapıldı; ek turlar önceden planlanmadı.

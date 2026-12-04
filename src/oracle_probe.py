@@ -105,6 +105,9 @@ def main():
     ap.add_argument("--attn-ckpt", default="best.pt",
                     help="dikkat için ağırlık dosyası: best.pt (eski kural) ya da ckpt_auc.pt / ckpt_nll.pt ...")
     ap.add_argument("--attn-classes", default="itc,micro")
+    ap.add_argument("--check-counts", default=None,
+                    help="patch_counts.csv (slide,n): her slaytın yama sayısı bununla aynı değilse durur. "
+                         "Başka bir temel modelin öznitelikleri XML etiketleriyle aynı yama sırasında mı diye")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
@@ -124,6 +127,24 @@ def main():
     core_idx = {s: g.idx.values for s, g in pl[pl.core].groupby("slide")}
     paths = index_features(a.feat_dir)
     attn_cls = {n: c for c, n in CLASSES if n in a.attn_classes.split(",")}
+
+    if a.check_counts:
+        import h5py
+        from .dataset import FEATURE_KEYS
+        want = pd.read_csv(a.check_counts).set_index("slide")["n"]
+        bad = []
+        for s in slides.index:
+            p = paths[s]
+            if p.endswith(".h5"):
+                with h5py.File(p, "r") as h:
+                    n = h[next(k for k in FEATURE_KEYS if k in h)].shape[-2]
+            else:
+                n = load_features(p).shape[0]
+            if n != want.get(s, -1):
+                bad.append((s, n, want.get(s, -1)))
+        if bad:
+            raise SystemExit(f"yama sayısı uyuşmuyor: {len(bad)} slayt, ör. {bad[:5]} -> etiketler bu özniteliklere uygulanamaz")
+        print(f"yama sayıları tutuyor ({len(slides)} slayt, {time.time() - t0:.0f} sn)", flush=True)
 
     # 1) Eğitim örnekleri: her slayttan bir kez çek (bölünmeden bağımsız), sonra bölünmeye göre seç
     samp = {}
