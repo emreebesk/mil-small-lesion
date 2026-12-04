@@ -8,7 +8,8 @@ D1 - Piksel etiketli yama sınıflandırıcısı ("oracle"; MIL değil, zayıf d
     Test slaytında slayt skoru = en yüksek yama skoru (ikincil: en yüksek 5 yamanın ortalaması).
     Soru: CONCH 20x yama özniteliğinde ITC sinyali var mı; MIL bu tavanın ne kadar altında?
 D2 - Eğitilmiş MIL modelinin okuma dikkatinde tümör yamasının sırası (ABMIL ve pool=attn WiKG).
-    Not: best.pt eski kurala (val macro-F1) göre kaydedildi; birincil (auc) kuralın epoch'u değil.
+    Varsayılan best.pt eski kurala (val macro-F1) göre kaydedildi; birincil (auc) kuralın epoch'u değil.
+    Seed 1-2 koşularında --attn-ckpt ckpt_auc.pt ile seçilen epoch'ta ölçülür.
 
 Kullanım (Colab):
     python -m src.oracle_probe --feat-dir /content/feats --labels meta/patch_labels.csv.gz \
@@ -60,13 +61,13 @@ def train_mlp(X, y, device, seed, epochs=15):
     return score
 
 
-def load_mil(run_dir, device):
+def load_mil(run_dir, device, ckpt="best.pt"):
     from .models import build_model
     cfg = json.load(open(os.path.join(run_dir, "config.json")))
     model = build_model(cfg["model"], cfg["dim_in"], topk=cfg.get("topk", 6), mean_mix=not cfg.get("no_mean_mix", False),
                         fix_einsum=cfg.get("fix_einsum", False), ka_scale=cfg.get("ka_scale", False),
                         self_gate=cfg.get("self_gate", False), chunk=4096, pool=cfg.get("pool", "attn"))
-    model.load_state_dict(torch.load(os.path.join(run_dir, "best.pt"), map_location=device))
+    model.load_state_dict(torch.load(os.path.join(run_dir, ckpt), map_location=device))
     model.to(device).eval()
     if cfg["model"] == "abmil":
         return lambda x: model(x, return_attn=True)[1]
@@ -99,6 +100,8 @@ def main():
                     help="preds_test.csv içeren koşu klasörü deseni ({k} = bölünme); aynı ölçümle yan yana")
     ap.add_argument("--attn", nargs=2, action="append", default=[], metavar=("AD", "DESEN"),
                     help="best.pt + config.json içeren koşu klasörü deseni; D2 dikkat sırası")
+    ap.add_argument("--attn-ckpt", default="best.pt",
+                    help="dikkat için ağırlık dosyası: best.pt (eski kural) ya da ckpt_auc.pt / ckpt_nll.pt ...")
     ap.add_argument("--attn-classes", default="itc,micro")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
@@ -146,7 +149,7 @@ def main():
     del samp
 
     # 2) Her slayt kendi test katının yoklamasıyla puanlanır; seçili sınıflarda MIL dikkati
-    mil_attn = {(name, k): load_mil(pat.format(k=k), device) for name, pat in a.attn for k in range(5)}
+    mil_attn = {(name, k): load_mil(pat.format(k=k), device, a.attn_ckpt) for name, pat in a.attn for k in range(5)}
     rows = []
     for i, (s, lab) in enumerate(slides.items()):
         k = fold[s]
@@ -251,7 +254,8 @@ def main():
                     if f"{rc}_mass_hit" in d else "")
             lines.append(f"  {('oracle LR' if rc == 'lr' else rc):12s}{(rk == 0).mean():8.0%}{(rk < 10).mean():8.0%}"
                          f"{(pct < 0.01).mean():8.0%}{rk.median():13.0f}{mass:>32s}")
-    lines.append(f"\nsüre: {(time.time() - t0) / 60:.1f} dk")
+    lines.append(f"\ndikkat ağırlıkları: {a.attn_ckpt}")
+    lines.append(f"süre: {(time.time() - t0) / 60:.1f} dk")
     txt = "\n".join(lines)
     print(txt)
     open(os.path.join(a.out, "summary.txt"), "w").write(txt)

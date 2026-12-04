@@ -7,11 +7,16 @@ Sabit epoch protokolü (Hafta 3, P0): --patience 0 --save-epoch-preds
   epoch özetleri history.csv'ye yazılır. Epoch seçimi sonradan src/select_epoch.py ile,
   önceden yazılmış kurallarla yapılır. best.pt / preds_test.csv eski kurala (val macro-F1) göre
   kaydedilmeye devam eder; eski analizlerle uyum için.
+  --save-epoch-preds açıkken her epoch'un ağırlıkları geçici klasöre yazılır; eğitim bitince
+  select_epoch kurallarının seçtiği epoch'lar ckpt_{kural}.pt olarak koşu klasörüne kopyalanır
+  (rule_epochs.json), geçici klasör silinir. Dikkat ölçümü böylece seçilen epoch'ta yapılabilir.
 """
 import argparse
 import json
 import os
 import random
+import shutil
+import tempfile
 import time
 
 import numpy as np
@@ -98,6 +103,9 @@ def main():
         import wandb
         run = wandb.init(project="mil-small-lesion", name=os.path.basename(a.out), config=cfg)
 
+    tmp_ckpt = os.path.join(tempfile.gettempdir(), "mil_ckpt", os.path.basename(os.path.normpath(a.out)))
+    if a.save_epoch_preds:
+        os.makedirs(tmp_ckpt, exist_ok=True)
     best, best_ep, wait = -1.0, -1, 0
     history, ep_val, ep_test = [], [], []
     ckpt = os.path.join(a.out, "best.pt")
@@ -121,6 +129,7 @@ def main():
             ep_val.append(vdf.assign(epoch=ep)); ep_test.append(tdf.assign(epoch=ep))
             pd.concat(ep_val).to_csv(os.path.join(a.out, "preds_epochs_val.csv"), index=False)
             pd.concat(ep_test).to_csv(os.path.join(a.out, "preds_epochs_test.csv"), index=False)
+            torch.save(model.state_dict(), os.path.join(tmp_ckpt, f"ep{ep}.pt"))
         history.append(hist)
         pd.DataFrame(history).to_csv(os.path.join(a.out, "history.csv"), index=False)
         print(f"ep {ep:02d} loss={np.mean(losses):.4f} val macroF1={vm['macro_f1']:.3f} "
@@ -136,6 +145,16 @@ def main():
             if a.patience > 0 and wait >= a.patience:
                 print(f"erken durdurma: en iyi epoch {best_ep}")
                 break
+
+    if a.save_epoch_preds:
+        from .select_epoch import RULES
+        h = pd.DataFrame(history).set_index("epoch").sort_index()
+        sel = {rule: int(f(h)) for rule, f in RULES.items()}
+        for rule, e in sel.items():
+            shutil.copy(os.path.join(tmp_ckpt, f"ep{e}.pt"), os.path.join(a.out, f"ckpt_{rule}.pt"))
+        json.dump(sel, open(os.path.join(a.out, "rule_epochs.json"), "w"), indent=2)
+        shutil.rmtree(tmp_ckpt, ignore_errors=True)
+        print("kural epoch'ları:", sel)
 
     model.load_state_dict(torch.load(ckpt, map_location=device))
     results = {"best_epoch": best_ep}

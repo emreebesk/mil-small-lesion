@@ -219,3 +219,15 @@ WiKG ile ABMIL arasındaki fark 15 puandan az.
 
 Karar kuralı: oracle oranı − ABMIL oranı >= 20 puan ise "model, özniteliğin ayırabildiği yamayı
 bulamıyor" (okuma sorunu). 10 puandan az ise model bulunabileni buluyor; sorun özniteliktedir.
+
+### P6 eki (4 Aralık 2026, 15:40; teşhis sonuçları görülmeden)
+
+Sorun: seed 0 koşularında dikkat, eski kuralın (val macro-F1) kaydettiği best.pt'den ölçülüyor.
+Bu epoch, birincil kuralın (auc) seçtiği epoch'tan çok uzak olabiliyor (`secilen_epochlar.txt`'de
+bazı bölünmelerde auc 1-14, best.pt 46-49). Geç epoch'lar aşırı öğrenmiş ve ITC farkının büyüdüğü
+bölge, dolayısıyla P6 o haliyle birincil kuralın modelini ölçmüyor.
+
+Değişiklik: `train.py` artık kural epoch'larının ağırlıklarını `ckpt_{kural}.pt` olarak saklıyor.
+- P6'nın birincil ölçümü: seed 1 ve 2 koşularının `ckpt_auc.pt` ağırlıkları (`--attn-ckpt ckpt_auc.pt`).
+- Seed 0 best.pt ölçümü ikincil; "geç epoch" koşulu olarak raporlanır.
+- Öngörü ve karar kuralı değişmedi.
