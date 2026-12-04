@@ -92,7 +92,8 @@ def rank_of_best(scores, idx):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--splits-dir", default="splits")
-    ap.add_argument("--feat-dir", required=True)
+    ap.add_argument("--feat-dir", required=True, nargs="+",
+                    help="birden fazla verilirse aynı yamaların öznitelikleri yan yana eklenir (temel model birleşimi)")
     ap.add_argument("--labels", default="meta/patch_labels.csv.gz")
     ap.add_argument("--n-pos", type=int, default=200)
     ap.add_argument("--n-neg", type=int, default=200)
@@ -125,7 +126,13 @@ def main():
     pl["core"] = (pl.center == 1) | (pl.frac >= 0.25)
     hit_idx = {s: g.idx.values for s, g in pl.groupby("slide")}
     core_idx = {s: g.idx.values for s, g in pl[pl.core].groupby("slide")}
-    paths = index_features(a.feat_dir)
+    dirs = [index_features(d) for d in a.feat_dir]
+
+    def feats(s):
+        xs = [load_features(d[s]) for d in dirs]
+        if len({x.shape[0] for x in xs}) > 1:
+            raise SystemExit(f"{s}: öznitelik kaynakları arasında yama sayısı farklı {[x.shape[0] for x in xs]}")
+        return (xs[0] if len(xs) == 1 else torch.cat(xs, dim=1)), xs[0]
     attn_cls = {n: c for c, n in CLASSES if n in a.attn_classes.split(",")}
 
     if a.check_counts:
@@ -134,7 +141,7 @@ def main():
         want = pd.read_csv(a.check_counts).set_index("slide")["n"]
         bad = []
         for s in slides.index:
-            p = paths[s]
+            p = dirs[-1][s]
             if p.endswith(".h5"):
                 with h5py.File(p, "r") as h:
                     n = h[next(k for k in FEATURE_KEYS if k in h)].shape[-2]
@@ -151,7 +158,7 @@ def main():
     for s, lab in slides.items():
         if lab != 0 and s not in core_idx:
             continue  # annotasyonsuz ya da çekirdek yaması olmayan tümörlü slayt eğitimde kullanılmaz
-        x = load_features(paths[s]).numpy()
+        x = feats(s)[0].numpy()
         if lab == 0:
             sel = rng.choice(len(x), min(a.n_neg, len(x)), replace=False)
         else:
@@ -180,7 +187,7 @@ def main():
             ks = [k for k in range(5) if s in train[k]]
             if lab != 0 or not ks:
                 continue
-            x = load_features(paths[s]).numpy()
+            x = feats(s)[0].numpy()
             for k in ks:
                 top = np.argsort(probes[k]["lr"](x))[::-1][:a.hard_neg]
                 mined[k].append(x[top].astype(np.float16))
@@ -194,8 +201,8 @@ def main():
     rows = []
     for i, (s, lab) in enumerate(slides.items()):
         k = fold[s]
-        x = load_features(paths[s])
-        xn = x.numpy()
+        xc, x = feats(s)  # x: ilk kaynak (MIL dikkati bununla eğitildi)
+        xn = xc.numpy()
         hi, co = hit_idx.get(s, np.array([], int)), core_idx.get(s, np.array([], int))
         r = {"slide": s, "label": int(lab), "fold": k, "n": len(xn), "has_ann": s in hit_idx,
              "n_hit": len(hi), "n_core": len(co)}
