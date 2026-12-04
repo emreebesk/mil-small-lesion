@@ -180,3 +180,42 @@ tahmin ediliyor.
 kapalı 0,092, mean pooling 0,031, formül düzeltilmiş 0,121. Eski koşulardaki "WiKG F1'de ABMIL'in
 önünde" deseni (0,119'a 0,012) bu seed'de tekrarlanmadı. ITC F1 bütün modellerde 0-0,12 arasında
 ve bir-iki slayta bağlı.
+
+## P5 — Öznitelik tavanı: CONCH yama özniteliğinde ITC sinyali var mı? (4 Aralık 2026, koşudan önce)
+
+Neden: P2b ve P4'ten sonra kayıp mesaj geçişinde değil, okuma katmanında ve eğitim süresinde
+görünüyor. Okuma tarafında bir yöntem önermeden önce, düzeltilecek bir boşluk olup olmadığını
+bilmek gerekiyor. Öznitelik ITC yamasını zaten ayıramıyorsa hiçbir okuma yöntemi (ne seyrek
+dikkat ne de XML ile dikkat denetimi; öznitelikler dondurulmuş) bunu düzeltemez.
+
+Ölçüm (`src/oracle_probe.py`, `meta/patch_labels.csv.gz`):
+- Oracle: her bölünmenin yalnızca eğitim slaytlarıyla eğitilen piksel etiketli yama sınıflandırıcısı.
+  Pozitif = tümörlü eğitim slaytlarının çekirdek yamaları (merkezi tümörde ya da >= %25 tümör),
+  slayt başına en çok 200. Negatif = negatif eğitim slaytlarından rastgele 200 yama. Birincil:
+  lojistik regresyon; ikincil: MLP. Slayt skoru = en yüksek yama skoru.
+- Zayıf denetim varsayımını bilerek çiğner; yöntem değil, üst sınır ölçümü. Test katının XML'i
+  yalnızca sıra ölçümünde kullanılır, hiçbir eğitimde kullanılmaz.
+- Δ = oracle LR (maks) − ABMIL (auc kuralı, seed 0), kat içi ITC-negatif AUC; bölünme içinde
+  sınıfa göre tabakalı eşleştirilmiş bootstrap.
+
+Öngörü: Δ >= +0,10. Alt kümelerde: çekirdek yaması olan ITC slaytlarında (33/47) oracle AUC
+>= 0,90; çekirdek yaması olmayanlarda (14/47) oracle ile ABMIL farkı < 0,05.
+
+Karar kuralı (sonuçtan önce yazıldı):
+- Δ >= 0,10 ve GA alt sınırı > 0: boşluk MIL tarafında; yöntem okuma/eğitim tarafında aranır.
+- Δ < 0,05: öznitelik tavanı. MIL tarafında yöntem önerilmez; öznitelik ya da çözünürlük değişir.
+- Arada: karar P6'ya kalır.
+
+Yanlışlama: Δ < 0,05.
+
+## P6 — Model tümör yamasını buluyor mu? (4 Aralık 2026, koşudan önce)
+
+Ölçüm: annotasyonlu ITC test slaytlarında tümöre değen yamalardan en iyisinin sırası; oracle
+skoruna göre ve eğitilmiş modelin okuma dikkatine göre (ABMIL, WiKG formül düzeltilmiş).
+Not: dikkat, eski kurala (val macro-F1) göre kaydedilen best.pt'den; birincil kuralın epoch'u değil.
+
+Öngörü: en iyi tümör yamasını ilk %1'e koyan slayt oranı oracle'da >= %60, ABMIL'de <= %40.
+WiKG ile ABMIL arasındaki fark 15 puandan az.
+
+Karar kuralı: oracle oranı − ABMIL oranı >= 20 puan ise "model, özniteliğin ayırabildiği yamayı
+bulamıyor" (okuma sorunu). 10 puandan az ise model bulunabileni buluyor; sorun özniteliktedir.
