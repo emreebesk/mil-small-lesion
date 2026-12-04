@@ -286,3 +286,49 @@ Sonradan yorum (öngörü değil): CONCH 20x'te piksel etiketi ve zor negatifle 
 üstünde en fazla ~0,03-0,05 yer var. Bu, 54 ITC slaytıyla elde ettiğimiz GA genişliği kadar
 (±0,05-0,08). MIL tarafında bir yöntemin ITC kazancı bu veri ve öznitelikle istatistiksel olarak
 gösterilemeyecek kadar küçük kalır. Tek tur madencilik yapıldı; ek turlar önceden planlanmadı.
+
+## Merkez kontrolü (sonradan, 4 Aralık 2026; `results/center_check.txt`)
+
+ITC tümör-negatif AUC (birleşik | merkez içi | merkez içi, 'unknown' hariç | kaynak içi):
+- ABMIL 0,760 | 0,779 | 0,784 | 0,741
+- oracle zor neg 0,819 | 0,843 | 0,822 | 0,798
+- WiKG k=6 0,730 | 0,787 | 0,698 | 0,710; WiKG fix 0,750 | 0,734 | 0,742 | 0,722
+
+Sonuçlar:
+- Merkez kestirmesi ABMIL'in ITC başarısını şişirmiyor: merkez içi AUC birleşikten düşük değil.
+  Birleşik AUC'yi merkezler arası skor kayması aşağı çekiyor gibi görünüyor.
+- Zor negatiflerin oracle'a katkısı merkez içinde de anlamlı: +0,046 [0,015, 0,079].
+- Merkez içi oracle zor neg − ABMIL: +0,063 [-0,020, +0,162].
+- ITC alt grupları (birleşik, bütün negatiflere karşı; çekirdekli 33 | çekirdeksiz 14 | annotasyonsuz 7):
+  ABMIL 0,823 | 0,654 | 0,677; WiKG k=6 0,810 | 0,606 | 0,603; WiKG fix 0,822 | 0,633 | 0,640;
+  oracle zor neg 0,869 | 0,716 | 0,789.
+- Gözlem: WiKG'nin ABMIL'e göre ITC kaybı çekirdekli slaytlarda küçük (k=6: -0,013; fix: -0,001),
+  zayıf ITC'de (çekirdeksiz + annotasyonsuz) büyük (k=6: -0,048 ve -0,074; fix: -0,021 ve -0,037).
+  Tek seed, n = 21; P8 ile sınanacak.
+
+## P8 — WiKG'nin ITC kaybı zayıf lezyonlarda mı? (4 Aralık 2026, seed 1-2 sonuçlarından önce)
+
+Tanım: zayıf ITC = çekirdek yaması olmayan annotasyonlu (14) + annotasyonsuz (7) = 21 slayt;
+belirgin ITC = çekirdekli 33 slayt. Her grup bütün negatiflere karşı, birleşik AUC, birincil kural (auc).
+Fark-farkı = (WiKG k=6 − ABMIL)_zayıf − (WiKG k=6 − ABMIL)_belirgin.
+
+Öngörü: seed 1 ve seed 2'nin her birinde fark-farkı < 0; iki seed'in ortalamasında <= -0,03.
+Yanlışlama: iki seed'in ortalamasında fark-farkı >= 0.
+Not: aynı slaytlar, yeni eğitim tohumları; yeni veri değil. Sonuç "tohuma dayanıklı" diye raporlanır.
+
+## P7b — Hangi temel model ITC'yi görüyor? (4 Aralık 2026, öznitelikler inmeden önce)
+
+Ölçüm: P7a'daki zor negatifli oracle (`--hard-neg 50`, LR maks), her temel model için ayrı;
+`--check-counts` ile yama sırası CONCH etiketleriyle aynı değilse o model ölçülmez.
+Ana ölçüt: kat içi ITC-negatif AUC; ikincil: merkez içi AUC (`center_check`).
+Referans: CONCH 0,827.
+
+Öngörü:
+- UNI, GigaPath ve Virchow'un her biri CONCH'tan en fazla 0,05 farklı (0,78-0,88 arası).
+- ResNet-50 (ImageNet) CONCH'un en az 0,05 altında.
+
+Karar kuralı:
+- Bir model >= 0,88 (CONCH + 0,05) ise yöntem o model üzerinde geliştirilir.
+- Hiçbiri CONCH'u 0,05 geçmezse: en iyi iki modelin öznitelikleri yan yana eklenmiş oracle'ı ölçülür.
+  Birleşim en iyi tek modeli >= 0,03 geçerse yöntem yönü çok modelli birleşim; geçmezse
+  "20x ITC tavanı modelden bağımsız" bulgusu raporlanır ve yöntem zor negatif bastırma yönünde aranır.
