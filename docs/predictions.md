@@ -231,3 +231,44 @@ Değişiklik: `train.py` artık kural epoch'larının ağırlıklarını `ckpt_{
 - P6'nın birincil ölçümü: seed 1 ve 2 koşularının `ckpt_auc.pt` ağırlıkları (`--attn-ckpt ckpt_auc.pt`).
 - Seed 0 best.pt ölçümü ikincil; "geç epoch" koşulu olarak raporlanır.
 - Öngörü ve karar kuralı değişmedi.
+
+## P5 ve P6 sonuçları (4 Aralık 2026; `results/oracle/summary.txt`, 8 dk)
+
+**P5 — yanlışlandı.** Δ ITC (oracle LR maks − ABMIL, kat içi) = -0,024 [-0,086, +0,032].
+Karar kuralı: **öznitelik tavanı**. Oracle MLP de aynı yerde (0,778; ABMIL 0,798).
+- Mikro: Δ -0,020 [-0,041, -0,001]; ABMIL piksel etiketli oracle'dan iyi.
+- Çekirdek yaması olan 33 ITC: oracle 0,804, ABMIL 0,821 (öngörü >= 0,90: tutmadı).
+- Çekirdek yaması olmayan 14 ITC: oracle 0,752, ABMIL 0,797 (fark 0,045; öngörü < 0,05: sınırda tuttu).
+
+**P6 — ikincil koşul (best.pt, geç epoch); birincil ölçüm seed 1-2 ckpt_auc ile bekleniyor.**
+Tümör yamasını ilk %1'e koyan annotasyonlu ITC slaytı: oracle %91 (öngörü >= %60: tuttu),
+ABMIL %74 (<= %40: tutmadı), WiKG k=6 %89, WiKG fix %81 (WiKG−ABMIL < 15 puan: k=6'da 15, tutmadı).
+Oracle − ABMIL = 17 puan: iki eşiğin arasında, karar yok.
+
+Sonradan yorum (öngörü değil):
+- Tümör yaması kendi slaytında çoğunlukla en üstte (oracle'da %62 ilk sırada; WiKG k=6 dikkatinin
+  tümör yamalarına düşen payı medyan 0,12, düzgün dağılımda 0,001). Buna rağmen slayt düzeyinde ITC
+  AUC herkeste ~0,77-0,80. Darboğaz yamayı bulmak değil: ITC yamasının skoru, negatif slaytlardaki
+  en şüpheli normal yamanın skorundan ayrışmıyor.
+- WiKG ITC yamasına ABMIL'den fazla dikkat veriyor; "bağlam ITC'yi dikkatte bastırır" hipotezi
+  dikkat düzeyinde desteklenmiyor. WiKG'nin ITC kaybı, varsa, dikkatten sonra.
+- Sınırlamalar: oracle negatifleri rastgele çekildi (zor negatif yok); MIL tek seed; yalnızca merkez
+  bilgisiyle ITC-negatif AUC 0,61 (sonradan kontrol), ABMIL'in bir kısmı kestirme olabilir.
+
+## P7a — Tavan zor negatiflerle de sağlam mı? (4 Aralık 2026, koşudan önce)
+
+Neden: P5'in oracle'ı negatifleri rastgele çekti. ITC'yi bozan şey negatif slaytlardaki tümöre
+benzeyen yamalarsa, oracle bunları neredeyse hiç görmemiş olabilir; "öznitelik tavanı" hükmü
+oracle'ın zayıflığından gelebilir.
+
+Ölçüm: aynı oracle, tek tur zor negatif madenciliği (`--hard-neg 50`: her eğitim negatif slaytından
+o bölünmenin LR yoklamasının en yüksek skor verdiği 50 yama eklenir, yoklamalar yeniden eğitilir).
+Δ, P5'teki tanımla.
+
+Öngörü: Δ ITC < +0,05 (tavan sağlam).
+
+Karar kuralı:
+- Δ < +0,05: tavan kabul; öznitelik karşılaştırmasına geçilir (aynı oracle farklı temel modellerle).
+- Δ >= +0,10 ve alt sınır > 0: P5 hükmü oracle'ın zayıflığından. Yöntem MIL tarafında, negatif
+  slaytlardaki benzer yamaları bastırma yönünde aranır.
+- Arada: ikisi birlikte sürdürülür.

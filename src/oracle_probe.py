@@ -96,6 +96,8 @@ def main():
     ap.add_argument("--labels", default="meta/patch_labels.csv.gz")
     ap.add_argument("--n-pos", type=int, default=200)
     ap.add_argument("--n-neg", type=int, default=200)
+    ap.add_argument("--hard-neg", type=int, default=0,
+                    help=">0 ise her eğitim negatif slaytından bu kadar en zor yama eklenip yoklama yeniden eğitilir")
     ap.add_argument("--mil", nargs=2, action="append", default=[], metavar=("AD", "DESEN"),
                     help="preds_test.csv içeren koşu klasörü deseni ({k} = bölünme); aynı ölçümle yan yana")
     ap.add_argument("--attn", nargs=2, action="append", default=[], metavar=("AD", "DESEN"),
@@ -137,15 +139,33 @@ def main():
         samp[s] = (x[sel].astype(np.float16), int(lab != 0))
     print(f"örnekleme bitti: {len(samp)} slayt ({time.time() - t0:.0f} sn)", flush=True)
 
-    probes = {}
-    for k in range(5):
+    def fit(k, extra=None):
         tr = [s for s in train[k] if s in samp]
-        X = np.concatenate([samp[s][0] for s in tr]).astype(np.float32)
-        y = np.concatenate([np.full(len(samp[s][0]), samp[s][1]) for s in tr])
+        X = np.concatenate([samp[s][0] for s in tr] + ([extra] if extra is not None else [])).astype(np.float32)
+        y = np.concatenate([np.full(len(samp[s][0]), samp[s][1]) for s in tr]
+                           + ([np.zeros(len(extra), int)] if extra is not None else []))
         lr = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=3000, class_weight="balanced"))
         lr.fit(X, y)
-        probes[k] = {"lr": lr.decision_function, "mlp": train_mlp(X, y, device, a.seed + k)}
         print(f"bölünme {k}: {int(y.sum())} pozitif / {int((y == 0).sum())} negatif yama ({time.time() - t0:.0f} sn)", flush=True)
+        return {"lr": lr.decision_function, "mlp": train_mlp(X, y, device, a.seed + k)}
+
+    probes = {k: fit(k) for k in range(5)}
+
+    # 1b) İsteğe bağlı zor negatif madenciliği: her eğitim negatif slaytının, o bölünmenin LR yoklamasına
+    #     göre en yüksek skorlu yamaları eğitime eklenir ve yoklamalar yeniden eğitilir (tek tur).
+    if a.hard_neg:
+        mined = {k: [] for k in range(5)}
+        for s, lab in slides.items():
+            ks = [k for k in range(5) if s in train[k]]
+            if lab != 0 or not ks:
+                continue
+            x = load_features(paths[s]).numpy()
+            for k in ks:
+                top = np.argsort(probes[k]["lr"](x))[::-1][:a.hard_neg]
+                mined[k].append(x[top].astype(np.float16))
+        print(f"zor negatifler toplandı ({time.time() - t0:.0f} sn)", flush=True)
+        probes = {k: fit(k, np.concatenate(mined[k])) for k in range(5)}
+        del mined
     del samp
 
     # 2) Her slayt kendi test katının yoklamasıyla puanlanır; seçili sınıflarda MIL dikkati
@@ -254,7 +274,7 @@ def main():
                     if f"{rc}_mass_hit" in d else "")
             lines.append(f"  {('oracle LR' if rc == 'lr' else rc):12s}{(rk == 0).mean():8.0%}{(rk < 10).mean():8.0%}"
                          f"{(pct < 0.01).mean():8.0%}{rk.median():13.0f}{mass:>32s}")
-    lines.append(f"\ndikkat ağırlıkları: {a.attn_ckpt}")
+    lines.append(f"\ndikkat ağırlıkları: {a.attn_ckpt} | zor negatif (slayt başına): {a.hard_neg}")
     lines.append(f"süre: {(time.time() - t0) / 60:.1f} dk")
     txt = "\n".join(lines)
     print(txt)
