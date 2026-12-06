@@ -332,3 +332,10 @@ Karar kuralı:
 - Hiçbiri CONCH'u 0,05 geçmezse: en iyi iki modelin öznitelikleri yan yana eklenmiş oracle'ı ölçülür.
   Birleşim en iyi tek modeli >= 0,03 geçerse yöntem yönü çok modelli birleşim; geçmezse
   "20x ITC tavanı modelden bağımsız" bulgusu raporlanır ve yöntem zor negatif bastırma yönünde aranır.
+
+### P6 eki 2 (6 Aralık 2026; dikkat ölçümü yapılmadan)
+
+Seed 1 ABMIL koşularının 0, 1 ve 4. bölünmeleri ağırlık saklama kodundan önce başladı;
+`ckpt_auc.pt` yalnızca 2. ve 3. bölünmede var. P6'nın birincil ölçümü bu yüzden `ckpt_auc.pt`
+bulunan bütün koşular üzerinden yapılır: seed 2'nin 5 bölünmesi (ABMIL ve WiKG) ve seed 1'de
+ağırlığı olan bölünmeler. P0 koşuları yeniden eğitilmez. Öngörü ve karar kuralı değişmedi.
