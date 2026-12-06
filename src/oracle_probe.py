@@ -143,7 +143,8 @@ def main():
     if a.check_counts:
         import h5py
         from .dataset import FEATURE_KEYS
-        want = pd.read_csv(a.check_counts).set_index("slide")["n"]
+        cc = pd.read_csv(a.check_counts)
+        want = cc.set_index("slide")["n" if "n" in cc else "n_patches"]
         bad = []
         for s in slides.index:
             p = dirs[-1][s]
