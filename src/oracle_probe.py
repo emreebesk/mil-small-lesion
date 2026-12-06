@@ -109,6 +109,7 @@ def main():
     ap.add_argument("--check-counts", default=None,
                     help="patch_counts.csv (slide,n): her slaytın yama sayısı bununla aynı değilse durur. "
                          "Başka bir temel modelin öznitelikleri XML etiketleriyle aynı yama sırasında mı diye")
+    ap.add_argument("--no-mlp", action="store_true", help="ikincil MLP yoklamasını atla (hız)")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
@@ -127,6 +128,10 @@ def main():
     hit_idx = {s: g.idx.values for s, g in pl.groupby("slide")}
     core_idx = {s: g.idx.values for s, g in pl[pl.core].groupby("slide")}
     dirs = [index_features(d) for d in a.feat_dir]
+    for d, dd in zip(a.feat_dir, dirs):
+        miss = [s for s in slides.index if s not in dd]
+        if miss:
+            raise SystemExit(f"{d}: {len(miss)} slaytın öznitelik dosyası yok, ör. {miss[:5]}")
 
     def feats(s):
         xs = [load_features(d[s]) for d in dirs]
@@ -175,7 +180,10 @@ def main():
         lr = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=3000, class_weight="balanced"))
         lr.fit(X, y)
         print(f"bölünme {k}: {int(y.sum())} pozitif / {int((y == 0).sum())} negatif yama ({time.time() - t0:.0f} sn)", flush=True)
-        return {"lr": lr.decision_function, "mlp": train_mlp(X, y, device, a.seed + k)}
+        out = {"lr": lr.decision_function}
+        if not a.no_mlp:
+            out["mlp"] = train_mlp(X, y, device, a.seed + k)
+        return out
 
     probes = {k: fit(k) for k in range(5)}
 
@@ -228,8 +236,9 @@ def main():
     df.to_csv(os.path.join(a.out, "slides.csv"), index=False)
 
     # 3) AUC: tümör sınıfı vs negatif, kat içi ortalama ve birleşik
-    scores = {"oracle LR (maks)": df.set_index("slide")["lr_max"], "oracle LR (ilk 5)": df.set_index("slide")["lr_top5"],
-              "oracle MLP (maks)": df.set_index("slide")["mlp_max"], "oracle MLP (ilk 5)": df.set_index("slide")["mlp_top5"]}
+    scores = {"oracle LR (maks)": df.set_index("slide")["lr_max"], "oracle LR (ilk 5)": df.set_index("slide")["lr_top5"]}
+    if "mlp_max" in df:
+        scores.update({"oracle MLP (maks)": df.set_index("slide")["mlp_max"], "oracle MLP (ilk 5)": df.set_index("slide")["mlp_top5"]})
     for name, pat in a.mil:
         p = pd.concat([pd.read_csv(os.path.join(pat.format(k=k), "preds_test.csv")) for k in range(5)])
         scores[name] = (1 - p.set_index("slide")[f"p_{LABEL_NAMES[0]}"]).reindex(df.slide)
