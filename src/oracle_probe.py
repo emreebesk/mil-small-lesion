@@ -110,6 +110,10 @@ def main():
                     help="patch_counts.csv (slide,n): her slaytın yama sayısı bununla aynı değilse durur. "
                          "Başka bir temel modelin öznitelikleri XML etiketleriyle aynı yama sırasında mı diye")
     ap.add_argument("--no-mlp", action="store_true", help="ikincil MLP yoklamasını atla (hız)")
+    ap.add_argument("--name-map", default="meta/name_convert.csv",
+                    help="origin,slide CSV: özgün Camelyon16 adlarını Camelyon+ adlarına çevirir")
+    ap.add_argument("--drop-mismatch", action="store_true",
+                    help="yama sayısı tutmayan slaytları durmak yerine bütün analizden çıkar (raporlanır)")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
@@ -128,6 +132,13 @@ def main():
     hit_idx = {s: g.idx.values for s, g in pl.groupby("slide")}
     core_idx = {s: g.idx.values for s, g in pl[pl.core].groupby("slide")}
     dirs = [index_features(d) for d in a.feat_dir]
+    # Bazı temel modellerin zip'lerinde Camelyon16 eğitim slaytları özgün adlarıyla (normal_xxx, tumor_xxx) duruyor
+    if a.name_map and os.path.exists(a.name_map):
+        nm = pd.read_csv(a.name_map)
+        for dd in dirs:
+            for o, n in zip(nm.origin, nm.slide):
+                if n not in dd and o in dd:
+                    dd[n] = dd.pop(o)
     for d, dd in zip(a.feat_dir, dirs):
         miss = [s for s in slides.index if s not in dd]
         if miss:
@@ -145,19 +156,26 @@ def main():
         from .dataset import FEATURE_KEYS
         cc = pd.read_csv(a.check_counts)
         want = cc.set_index("slide")["n" if "n" in cc else "n_patches"]
-        bad = []
-        for s in slides.index:
-            p = dirs[-1][s]
+
+        def count(p):
             if p.endswith(".h5"):
                 with h5py.File(p, "r") as h:
-                    n = h[next(k for k in FEATURE_KEYS if k in h)].shape[-2]
-            else:
-                n = load_features(p).shape[0]
-            if n != want.get(s, -1):
-                bad.append((s, n, want.get(s, -1)))
-        if bad:
+                    return h[next(k for k in FEATURE_KEYS if k in h)].shape[-2]
+            return load_features(p).shape[0]
+        bad = []
+        for s in slides.index:
+            ns = [count(dd[s]) for dd in dirs]
+            if any(n != want.get(s, -1) for n in ns):
+                bad.append((s, ns, int(want.get(s, -1)), LABEL_NAMES[slides[s]]))
+        if bad and not a.drop_mismatch:
             raise SystemExit(f"yama sayısı uyuşmuyor: {len(bad)} slayt, ör. {bad[:5]} -> etiketler bu özniteliklere uygulanamaz")
+        if bad:
+            slides = slides.drop([b[0] for b in bad])
+            print(f"yama sayısı uyuşmayan {len(bad)} slayt bütün analizden çıkarıldı: {bad}", flush=True)
         print(f"yama sayıları tutuyor ({len(slides)} slayt, {time.time() - t0:.0f} sn)", flush=True)
+        dropped = [b[0] for b in bad]
+    else:
+        dropped = []
 
     # 1) Eğitim örnekleri: her slayttan bir kez çek (bölünmeden bağımsız), sonra bölünmeye göre seç
     samp = {}
@@ -313,6 +331,8 @@ def main():
             lines.append(f"  {('oracle LR' if rc == 'lr' else rc):12s}{(rk == 0).mean():8.0%}{(rk < 10).mean():8.0%}"
                          f"{(pct < 0.01).mean():8.0%}{rk.median():13.0f}{mass:>32s}")
     lines.append(f"\ndikkat ağırlıkları: {a.attn_ckpt} | zor negatif (slayt başına): {a.hard_neg}")
+    if dropped:
+        lines.append(f"analiz dışı bırakılan slaytlar (yama sayısı tutmadı): {dropped}")
     lines.append(f"süre: {(time.time() - t0) / 60:.1f} dk")
     txt = "\n".join(lines)
     print(txt)

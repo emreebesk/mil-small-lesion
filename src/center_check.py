@@ -64,9 +64,15 @@ def main():
     center = np.array([str(v) for v in sp.center], dtype=object)
     source = np.array(["C16" if v.startswith("C16") else "C17" for v in center], dtype=object)
     known = center != "unknown"
-    V = {n: s.reindex(idx).values for n, s in scores.items()}
+    V = {n: s.reindex(idx).values.astype(float) for n, s in scores.items()}
+    # Bütün skorların olduğu ortak slayt kümesi (bir modelde çıkarılmış slayt varsa hepsinden çıkar)
+    ok = np.all([~np.isnan(v) for v in V.values()], axis=0)
+    if (~ok).sum():
+        print(f"ortak kümede olmayan {(~ok).sum()} slayt çıkarıldı: {list(idx[~ok])}")
+    idx, y, center, source, known = idx[ok], y[ok], center[ok], source[ok], known[ok]
+    V = {n: v[ok] for n, v in V.items()}
     if info is not None:
-        info = info.reindex(idx)
+        info = info.reindex(idx)  # ortak küme
         ann = info.has_ann.fillna(False).astype(bool).values
         core = (info.n_core.fillna(0) > 0).values
     else:

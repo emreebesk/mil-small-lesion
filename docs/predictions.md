@@ -339,3 +339,14 @@ Seed 1 ABMIL koşularının 0, 1 ve 4. bölünmeleri ağırlık saklama kodundan
 `ckpt_auc.pt` yalnızca 2. ve 3. bölünmede var. P6'nın birincil ölçümü bu yüzden `ckpt_auc.pt`
 bulunan bütün koşular üzerinden yapılır: seed 2'nin 5 bölünmesi (ABMIL ve WiKG) ve seed 1'de
 ağırlığı olan bölünmeler. P0 koşuları yeniden eğitilmez. Öngörü ve karar kuralı değişmedi.
+
+### P7b eki (6 Aralık 2026, 22:40; GigaPath, CONCH-V1.5 ve CTransPath sonuçları görülmeden)
+
+- CONCH-V1.5 ve CTransPath zip'lerinde Camelyon16 eğitim slaytları (260) özgün adlarıyla
+  (normal_xxx, tumor_xxx) duruyor. `meta/name_convert.csv` ile Camelyon+ adlarına çevrilir; sapma değil.
+- GigaPath'te 4 slaytın yama sayısı CONCH'unkiyle tutmuyor: test_092 (mikro), patient_116_node_4
+  (negatif), patient_124_node_2 (negatif), patient_094_node_4 (makro). P7b metni "sayısı tutmayan model
+  ölçülmez" diyordu. Değişiklik: bu 4 slayt yalnızca GigaPath analizinden çıkarılır (`--drop-mismatch`);
+  ITC kümesi değişmez. Merkez kontrolünde bütün modeller ortak slayt kümesinde karşılaştırılır. Kalan
+  1346 slaytta sayılar tutuyor; yama sırasının aynı olduğu sayı eşitliğine dayanarak varsayılıyor.
+- ResNet-50 Drive'a tam yüklenemedi, FTP de kapandı: ölçülemiyor. ResNet-50 öngörüsü sınanamaz.
