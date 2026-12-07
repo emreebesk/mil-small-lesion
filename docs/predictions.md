@@ -542,3 +542,37 @@ Zayıf ITC (21) iki alt gruba ayrıldı (`center_check_fm.csv`, birleşik AUC, b
 iki alt grubun ters yönlü hareketinden geliyor. Ama hiçbir fark sınanabilir değil: n=14'te AUC'nin %95
 GA'sı ~±0,14, n=7'de ~±0,22. Raporlanacak cümle: "Zayıf ITC'de temel modeller arasında fark
 saptanamıyor; maskeli alt grupta yön UNI/GigaPath lehine."
+
+## P10 sonucu (7 Aralık 2026; `results/p10`, sağlamlık kontrolleri bekleniyor)
+
+Yeniden üretim: oracle kat içi ITC 0,858 (P9: 0,857), ABMIL-UNI 0,842 (P9: 0,842). Kayıtlı ve yeniden
+hesaplanan olasılıklar aynı (%95 fark 0,0000). Seçilen epoch'lar: 4, 3, 1, 3, 27.
+
+| kol | Macro-F1 | duyarlılık ITC / mikro / makro | mikro↔makro karışma | mikro-makro AUC |
+|---|---|---|---|---|
+| A0 ham | 0,619 | 0,11 / 0,56 / 0,86 | 86 | 0,881 |
+| A1 kalibre | 0,625 | 0,43 / 0,61 / 0,79 | 84 | 0,881 |
+| A2 + oracle boyut | 0,702 | 0,48 / 0,79 / 0,93 | 26 | 0,976 |
+| A3 + ABMIL dikkat boyutu | 0,691 | 0,46 / 0,74 / 0,90 | 36 | 0,959 |
+
+Farklar (eşleştirilmiş bootstrap): A1 − A0 +0,006 [-0,025, +0,037]; A2 − A1 +0,077 [+0,056, +0,097],
+mikro-makro AUC +0,096 [+0,068, +0,126]; A3 − A1 +0,066 [+0,046, +0,086], mikro-makro AUC +0,078
+[+0,052, +0,107].
+
+- Öngörü 1: yarısı tuttu. ITC duyarlılığı 0,11 (≤ 0,20), ama yanlış mikroların çoğu makroya gidiyor
+  (52; negatife 20). Tutmadı.
+- Öngörü 2 (A0 mikro-makro AUC ≥ 0,90): tutmadı, 0,881.
+- Öngörü 3 (A1 − A0 ≥ +0,02): tutmadı, +0,006. Kalibrasyon tek başına bir şey kazandırmıyor.
+- Öngörü 4 (en olası senaryo A): tutmadı. Karar kuralına göre senaryo B: Δ_O anlamlı, mekanizma tutuyor
+  (mikro↔makro karışma 86 → 26), Δ_M anlamlı ve Δ_O'nun %86'sı. Seçenek 2 açık: zayıf denetimli dikkat
+  haritası geometrisi.
+- Hata eşikte değil, boyutta. "Sorun eşikte" beklentim yanlışlandı.
+
+Duyarlılık analizi (karara girmez, raporlanır): çapraz uydurmada Macro-F1 kazancı anlamsız (A2xf − A1xf
++0,024 [-0,003, +0,054]; A3xf − A1xf +0,017 [-0,011, +0,044]), mikro-makro AUC kazancı anlamlı kalıyor
+(+0,094; +0,062). Olası neden: bölünme modelleri çok farklı epoch'larda (1-27) ve olasılık ölçekleri
+farklı; ikinci aşama başka modellerin çıktısıyla eğitilince karar eşikleri taşınmıyor. Sıralama
+(mekanizma) sağlam, eşiklenmiş karar aynı model içinde uydurmaya bağlı.
+
+Sonradan gözlem: ITC F1 bütün kollarda 0,15-0,26. Boyut öznitelikleri ITC'yi çözmüyor; ITC'nin sınırı
+temsilde kalıyor (P5-P9). QWK neredeyse hiç oynamıyor (A0 0,895, A3 0,905): QWK bu kazancı göstermezdi.
