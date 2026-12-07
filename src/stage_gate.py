@@ -327,12 +327,12 @@ def main():
     cim = {pq: (res[pq[0]]["mm_auc"] - res[pq[1]]["mm_auc"], *np.percentile(bm[pq], [2.5, 97.5])) for pq in pairs}
 
     # Yazım
-    L = [f"P10 evreleme kapısı | UNI-ABMIL seed 0, kural {a.rule}, epoch'lar {ep_used} | test slaytı {len(T)} "
+    L = [f"P10 evreleme kapısı | {a.runs} | kural {a.rule}, epoch'lar {ep_used} | test slaytı {len(T)} "
          f"(ITC {int((y == 1).sum())}, mikro {int((y == 2).sum())}, makro {int((y == 3).sum())})", ""]
     ab_itc = fold_auc(1 - T.p_negative.values, y, f, 1)
     or_itc = fold_auc(np.array([top10[s][0] for s in T.slide]), y, f, 1)
-    L.append(f"Yeniden üretim: kat içi ITC-negatif AUC  oracle (maks) {or_itc:.3f} (P9: 0,857) | "
-             f"ABMIL-UNI {ab_itc:.3f} (P9: 0,842)")
+    L.append(f"Kat içi ITC-negatif AUC: oracle (maks) {or_itc:.3f} | ABMIL {ab_itc:.3f} "
+             f"(P10 UNI seed 0'da 0,857 / 0,842)")
     L += ["", f"{'kol':6s}{'Macro-F1':>9s}{'F1 N/ITC/Mi/Ma':>24s}{'duyarlılık N/ITC/Mi/Ma':>26s}"
               f"{'mikro-makro AUC':>16s}{'Mi<->Ma':>8s}{'QWK':>7s}{'bAcc':>7s}"]
     for n, r in res.items():
@@ -350,7 +350,7 @@ def main():
 
     # Öngörüler ve karar kuralı (P10)
     cm0 = res["A0"]["cm"]
-    L += ["", "Öngörüler:",
+    L += ["", "P10 öngörüleri, bu koşuda:",
           f"  1. A0 ITC duyarlılığı {res['A0']['rec'][1]:.2f} (≤ 0,20?) | yanlış mikrolar: negatif {cm0[2, 0]}, "
           f"ITC {cm0[2, 1]}, makro {cm0[2, 3]} (negatif > makro?) -> "
           f"{'tuttu' if res['A0']['rec'][1] <= 0.20 and cm0[2, 0] > cm0[2, 3] else 'tutmadı'}",

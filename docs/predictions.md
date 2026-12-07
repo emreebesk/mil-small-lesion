@@ -576,3 +576,44 @@ farklı; ikinci aşama başka modellerin çıktısıyla eğitilince karar eşikl
 
 Sonradan gözlem: ITC F1 bütün kollarda 0,15-0,26. Boyut öznitelikleri ITC'yi çözmüyor; ITC'nin sınırı
 temsilde kalıyor (P5-P9). QWK neredeyse hiç oynamıyor (A0 0,895, A3 0,905): QWK bu kazancı göstermezdi.
+
+### P10 sağlamlık sonucu: P9'un sınanması (7 Aralık 2026)
+
+Kat içi ITC-negatif AUC, test slaytları. ABMIL-UNI 0,842. Oracle varyantları: P9 kurulumu 0,858; ilk
+3 / 5 / 10 ortalaması 0,843 / 0,827 / 0,794; slayt-dengeli ağırlık 0,881; 2. tur zor negatif 0,881;
+MLP 0,845.
+- Öngörü (hiçbir varyant ABMIL-UNI'yi ≥ 0,05 geçmez): tuttu, en büyük fark +0,039. P9 cümlesi kurala
+  göre durur.
+- Ama referans oynuyor: slayt-dengeli ağırlık ve 2. tur zor negatif oracle'ı ayrı ayrı +0,023
+  yükseltiyor; oracle yakınsamış değil. Raporlanacak cümle "UNI'de MIL, denediğimiz en iyi piksel
+  denetimli referansın ~0,04 altında" olur, "tavanda" değil. İki iyileştirmenin birleşimi denenmedi;
+  denenirse sonradan analiz olarak etiketlenir.
+- Dış itirazlar: "en yüksek skor okuması kırılgan, ilk-k ortalaması daha iyi" yanlışlandı (ilk-k hep
+  daha düşük). "Doğrusal sınıflandırıcı tavanı düşük gösteriyor" desteklenmedi (MLP +0,003). "Makro
+  baskınlığı" ve "tek tur zor negatif yetmez" desteklendi (+0,023'er).
+
+## P11 — P10 tekrarlanıyor mu, dikkat çapı gerçek çapı izliyor mu? (7 Aralık 2026, koşudan önce)
+
+Neden: P10 tek seed ve tek temel model. Seçenek 2'ye haftalar yatırmadan önce sonucun tekrarlanması
+ve dikkatten çıkan boyutun gerçek lezyon boyutunu izlediğinin gösterilmesi gerekiyor.
+
+Ölçümler (`src/stage_gate.py`, P10 ile aynı ayarlar, sağlamlık kısmı yok):
+a) UNI-ABMIL seed 1 ve 2: P0 ayarları, `--cache-f16`, klasör `p9uni_abmil_s{k}_seed{s}`.
+b) CONCH-ABMIL seed 2: mevcut `p0_abmil_s{k}_seed2` ağırlıkları; oracle CONCH üzerinde yeniden eğitilir.
+c) `src/diam_check.py`, P10 test slaytlarında (UNI seed 0): dikkatten (A3) ve oracle'dan (A2) çıkan
+   çap ile XML'den ölçülen en büyük odak çapı (`meta/lesion_stats.csv`) arasında Spearman ρ; ayrıca
+   yalnızca çapla mikro-makro AUC.
+
+Öngörüler:
+1. a ve b'deki üç koşunun üçünde de A3 − A1 Macro-F1'in GA alt sınırı > 0 ve mikro-makro AUC farkı > 0.
+2. CONCH'ta kazanç UNI seed 0'dakinden küçük (A3 − A1 < +0,066).
+3. c: ρ(dikkat çapı, gerçek çap) ≥ 0,60; ρ(oracle çapı, gerçek çap) ≥ 0,70 (annotasyonlu tümörlü test
+   slaytları).
+
+Karar kuralı:
+- Üç koşunun en az ikisinde A3 − A1 alt sınırı > 0 ve mikro-makro AUC farkı > 0: Seçenek 2 kesinleşir.
+  Yöntem bu iki aşamalı başlık üzerine kurulur; ana sonuç UNI (3 seed), CONCH ikincil.
+- En fazla birinde tutarsa: P10 seed 0'a özgü. Makale teşhis makalesi olarak kalır, P10 keşif
+  bulgusu olarak raporlanır.
+- c'de ρ(dikkat) < 0,40 ise "model fiziksel boyutu izliyor" iddiası yazılmaz; kazanç yalnızca "boyutla
+  ilişkili sinyal" olarak raporlanır.
