@@ -452,3 +452,27 @@ Sonradan gözlem (öngörü değil): Kazanç belirgin ITC'de. Çekirdekli 33 sla
 GigaPath 0,924. Zayıf 21 slayt (çekirdeksiz + annotasyonsuz): CONCH 0,740, UNI 0,755, GigaPath 0,755,
 Virchow 0,769; iyi modellerin hepsi ~0,75-0,77'de. Daha iyi temsil belirgin ITC'yi iyileştiriyor,
 zayıf ITC'nin tavanını değiştirmiyor.
+
+## P9 sonucu (7 Aralık 2026; `results/p9.txt`, seed 0, `--cache-f16`)
+
+Kat içi ITC-negatif AUC: UNI oracle 0,857; ABMIL-UNI 0,842; ABMIL-CONCH 0,798.
+- B = UNI oracle − ABMIL-UNI = +0,015 [-0,030, +0,061] (kat içi). Merkez içi +0,035 [-0,012, +0,083];
+  birleşik 0,851'e 0,799.
+- Öngörü 1 (ABMIL-UNI, ABMIL-CONCH'tan >= +0,01 iyi): tuttu, +0,044.
+- Öngörü 2 (B 0,02-0,06): tutmadı, B 0,015.
+- Karar kuralı: B < 0,03 -> UNI'de de MIL tavanda. MIL tarafında yöntem kazancı iddia edilmez;
+  katkı temsil tarafında.
+- Mikro: ABMIL-UNI kat içi 0,970, oracle 0,959; MIL oracle'ın üstünde.
+- Not: MIL'in birleşik AUC'si kat içinden belirgin düşük (0,799 / 0,842); bölünme modelleri
+  arasında ölçek farkı. Birincil ölçüt kat içi olduğu için karar onunla verildi.
+
+## P6 sonucu, asıl ölçüm (7 Aralık 2026; `results/oracle_p6`, ckpt_auc ağırlıkları)
+
+Annotasyonlu ITC slaytlarında en iyi tümör yamasını dikkatte ilk %1'e koyma oranı:
+oracle %91; ABMIL seed 2 %89, seed 1 %95 (n=19, yalnızca ağırlığı olan bölünmeler); WiKG seed 2 %89,
+seed 1 %94. İlk sıraya koyma: ABMIL %45-47, WiKG %62-64. Tümör yamalarına düşen dikkat payı
+(medyan): ABMIL 0,11-0,18, WiKG 0,22-0,27 (düzgün 0,001).
+- Öngörüler: oracle >= %60 tuttu; ABMIL <= %40 tutmadı (yanlışlandı); WiKG−ABMIL < 15 puan tuttu.
+- Karar kuralı: oracle − ABMIL = 2 puan < 10 -> model bulunabilen yamayı buluyor; sorun öznitelikte.
+- WiKG, ITC yamasına ABMIL'den daha fazla dikkat veriyor; ikincil ölçümdeki sonuç asıl ölçümde de
+  tekrarlandı. "Bağlam ITC'yi dikkatte bastırır" hipotezi desteklenmiyor.
