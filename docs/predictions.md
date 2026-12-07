@@ -436,3 +436,19 @@ epoch diskten okunuyor. Değişiklik: öznitelikler ilk okumada RAM'de float16 t
 P9'un 5 bölünmesi yeni klasörde (`p9uni_abmil_s{k}`) baştan koşulur. Önceki yavaş koşunun tamamlanan
 bölünmesi (`p0uni_abmil_s0`) yalnızca tutarlılık kontrolü olarak kullanılır. Ölçüm, öngörü ve karar
 kuralı değişmedi. P9 UNI üzerinde kalır; GigaPath'in UNI'den farkı küçük, gerekirse ayrıca ölçülür.
+
+## P7b sonucu, tamam (7 Aralık 2026; `results/center_check_fm.txt`, ortak 1345 slayt)
+
+Birleşim GigaPath+UNI: kat içi ITC 0,860; GigaPath tek başına 0,872. Birleşim yardım etmiyor.
+Karar kuralına göre: hiçbir model 0,88'e ulaşmadı, birleşim kazancı yok -> "20x ITC tavanı modelden
+büyük ölçüde bağımsız" raporlanır, yöntem zor negatif bastırma yönünde aranır.
+
+Ancak karar kuralı bu sonucu tam yansıtmıyor; raporda ikisi birlikte verilecek:
+- Merkez içi fark CONCH'a göre: GigaPath +0,059 [0,021, 0,101], UNI +0,044 [0,011, 0,081] (anlamlı);
+  Virchow +0,025, CONCH-V1.5 -0,003, CTransPath -0,021 (anlamsız).
+- Kat içi fark: GigaPath +0,046 [-0,004, +0,096], UNI +0,031 [-0,015, +0,074] (sınırda / anlamsız).
+
+Sonradan gözlem (öngörü değil): Kazanç belirgin ITC'de. Çekirdekli 33 slayt: CONCH 0,869, UNI 0,912,
+GigaPath 0,924. Zayıf 21 slayt (çekirdeksiz + annotasyonsuz): CONCH 0,740, UNI 0,755, GigaPath 0,755,
+Virchow 0,769; iyi modellerin hepsi ~0,75-0,77'de. Daha iyi temsil belirgin ITC'yi iyileştiriyor,
+zayıf ITC'nin tavanını değiştirmiyor.
