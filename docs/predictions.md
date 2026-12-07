@@ -531,3 +531,14 @@ AUC'de ABMIL-UNI'yi ≥ 0,05 geçerse "UNI'de MIL tavanda" cümlesi geri çekili
 
 Sınırlar: tek seed; ikinci aşama doğrulama katında ~11 ITC ile eğitiliyor; 54 ITC ile Macro-F1
 gürültülü.
+
+### P7b sonradan gözleminin düzeltilmesi (7 Aralık 2026, 22:20; P10 sonucu görülmeden)
+
+Zayıf ITC (21) iki alt gruba ayrıldı (`center_check_fm.csv`, birleşik AUC, bütün negatiflere karşı):
+- Maskeli ama çekirdek yaması olmayan 14 slayt: CONCH 0,716, UNI 0,809, GigaPath 0,787, Virchow 0,768,
+  CONCH-V1.5 0,619, CTransPath 0,655.
+- Maskesiz 7 slayt: sıra tersine dönüyor; CONCH 0,789, Virchow 0,771, GigaPath 0,692, UNI 0,649.
+"Daha iyi temsil zayıf ITC tavanını değiştirmiyor" cümlesi geri çekilir. 21 slaytlık düz görüntü kısmen
+iki alt grubun ters yönlü hareketinden geliyor. Ama hiçbir fark sınanabilir değil: n=14'te AUC'nin %95
+GA'sı ~±0,14, n=7'de ~±0,22. Raporlanacak cümle: "Zayıf ITC'de temel modeller arasında fark
+saptanamıyor; maskeli alt grupta yön UNI/GigaPath lehine."
