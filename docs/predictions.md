@@ -350,3 +350,42 @@ ağırlığı olan bölünmeler. P0 koşuları yeniden eğitilmez. Öngörü ve 
   ITC kümesi değişmez. Merkez kontrolünde bütün modeller ortak slayt kümesinde karşılaştırılır. Kalan
   1346 slaytta sayılar tutuyor; yama sırasının aynı olduğu sayı eşitliğine dayanarak varsayılıyor.
 - ResNet-50 Drive'a tam yüklenemedi, FTP de kapandı: ölçülemiyor. ResNet-50 öngörüsü sınanamaz.
+
+## P0 sonucu, 3 seed (7 Aralık 2026; `results/sel/ozet_auc_3seed.txt`)
+
+Birincil kural (auc), tümör-negatif AUC, OOF, seed ortalaması; fark WiKG k=6 − ABMIL:
+- ITC: -0,031 [-0,099, +0,033]; seed'ler -0,030, -0,056, -0,007 (üçü de negatif).
+- Mikro: -0,014 [-0,029, -0,000]. Makro: -0,002 [-0,005, +0,000].
+
+Ölçütler: (1) ITC <= -0,03: sınırda tuttu (-0,031). (3) mikro ve makro |fark| < 0,02: tuttu
+(seed 0'da tutmamıştı). (2) ve (4) için 3 seed'lik kural duyarlılığı ve kat içi sonuç bekleniyor.
+Yanlışlama koşulu (birincil > -0,01) gerçekleşmedi. Yorum: yön üç seed'de de aynı, büyüklük
+küçük, güven aralığı sıfırı kapsıyor. "WiKG ITC'de küçük ama tutarlı biçimde geride" denebilir;
+"anlamlı kayıp" denemez.
+
+## P7b ara durum (7 Aralık 2026)
+
+Zor negatifli oracle, LR maks, kat içi ITC AUC: UNI 0,857; CONCH 0,827; CONCH-V1.5 0,807;
+CTransPath 0,784. UNI+CONCH birleşimi 0,870 (UNI'ye göre +0,013). Merkez içi fark UNI − CONCH
++0,044 [0,010, 0,083]. GigaPath bellek yetmediği için yarım kaldı; Virchow ad dönüşümünden önceki
+kodla çalıştığı için ölçülmedi; ikisi yeniden koşulacak. Şimdilik hiçbir model 0,88'e ulaşmadı;
+birleşim kazancı 0,03'ün altında.
+
+## P9 — UNI üzerinde MIL tavana ne kadar yakın? (7 Aralık 2026, koşudan önce)
+
+Neden: Yöntemin MIL tarafında gösterilebilir bir kazanç üretip üretemeyeceği, en iyi temel modelde
+MIL ile oracle arasındaki boşluğa bağlı. Şimdilik en iyi model UNI.
+
+Ölçüm: ABMIL, UNI öznitelikleri, seed 0, P0 protokolüyle aynı ayarlar (50 sabit epoch, birincil
+kural auc). Klasör `p0uni_abmil_s{k}`. Boşluk B = UNI zor negatifli oracle (LR maks) − UNI-ABMIL;
+kat içi ITC-negatif AUC, kat×sınıf tabakalı eşleştirilmiş bootstrap (`center_check`).
+
+Öngörü: UNI-ABMIL, CONCH-ABMIL'den (seed 0, kat içi 0,798) en az +0,01 iyi; B 0,02 ile 0,06 arasında.
+
+Karar kuralı:
+- B >= 0,05 ve GA alt sınırı > 0: MIL tarafında boşluk var; yöntem UNI üzerinde, negatif slaytların
+  zor yamalarını zayıf denetimle bastırma yönünde geliştirilir.
+- 0,03 <= B < 0,05: aynı yön; yöntem sonuçları görülmeden birincil ölçüt ITC + mikro birlikte
+  (küçük lezyon) olarak sabitlenir, seed eklenir.
+- B < 0,03: UNI'de de MIL tavanda. Katkı temsil tarafında kalır (model seçimi); MIL tarafında
+  yöntem kazancı iddia edilmez.

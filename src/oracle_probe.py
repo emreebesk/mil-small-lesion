@@ -63,6 +63,9 @@ def train_mlp(X, y, device, seed, epochs=15):
 
 def load_mil(run_dir, device, ckpt="best.pt"):
     from .models import build_model
+    if not os.path.exists(os.path.join(run_dir, ckpt)):
+        print(f"uyarı: {run_dir}/{ckpt} yok, bu bölünmede dikkat ölçülmeyecek", flush=True)
+        return None
     cfg = json.load(open(os.path.join(run_dir, "config.json")))
     model = build_model(cfg["model"], cfg["dim_in"], topk=cfg.get("topk", 6), mean_mix=not cfg.get("no_mean_mix", False),
                         fix_einsum=cfg.get("fix_einsum", False), ka_scale=cfg.get("ka_scale", False),
@@ -324,12 +327,15 @@ def main():
         for rc in rank_cols:
             if f"{rc}_rank_hit" not in d:
                 continue
-            rk = d[f"{rc}_rank_hit"]
-            pct = rk / d.n
-            mass = (f"{d[f'{rc}_mass_hit'].median():.4f} ({d[f'{rc}_mass_uniform'].median():.4f})"
-                    if f"{rc}_mass_hit" in d else "")
+            dd = d[d[f"{rc}_rank_hit"].notna()]
+            if not len(dd):
+                continue
+            rk = dd[f"{rc}_rank_hit"]
+            pct = rk / dd.n
+            mass = (f"{dd[f'{rc}_mass_hit'].median():.4f} ({dd[f'{rc}_mass_uniform'].median():.4f})"
+                    if f"{rc}_mass_hit" in dd else "")
             lines.append(f"  {('oracle LR' if rc == 'lr' else rc):12s}{(rk == 0).mean():8.0%}{(rk < 10).mean():8.0%}"
-                         f"{(pct < 0.01).mean():8.0%}{rk.median():13.0f}{mass:>32s}")
+                         f"{(pct < 0.01).mean():8.0%}{rk.median():13.0f}{mass:>32s}   n={len(dd)}")
     lines.append(f"\ndikkat ağırlıkları: {a.attn_ckpt} | zor negatif (slayt başına): {a.hard_neg}")
     if dropped:
         lines.append(f"analiz dışı bırakılan slaytlar (yama sayısı tutmadı): {dropped}")
