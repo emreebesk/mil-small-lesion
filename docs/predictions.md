@@ -417,3 +417,22 @@ Sonradan gözlemin geri çekilmesi: seed 0'da ITC farkı geç epoch'larda büyü
 3 seed'de büyümüyor (auc -0,031, last -0,019). "Fark eğitim uzadıkça büyür" gözlemi tekrarlanmadı.
 WiKG'nin doğrulama NLL'inin geç epoch'larda ABMIL'den çok daha fazla şiştiği gözlemi duruyor, ama
 bu ITC farkına yansımıyor.
+
+## P7b sonucu (7 Aralık 2026; birleşim bekleniyor)
+
+Zor negatifli oracle, LR maks, kat içi ITC AUC: GigaPath 0,872 (4 slayt çıkarıldı), UNI 0,857,
+Virchow 0,831 (1 slayt çıkarıldı: patient_146_node_2, makro), CONCH 0,827, CONCH-V1.5 0,807,
+CTransPath 0,784.
+- Öngörü (UNI, GigaPath, Virchow CONCH'un ±0,05 içinde): tuttu. ResNet-50 ölçülemedi.
+- Karar: hiçbir model 0,88'e ulaşmadı. En iyi iki model (GigaPath + UNI) birleşimi ölçülüyor;
+  0,902'yi geçmezse birleşim yönü yok.
+- Sonradan gözlem: en büyük ölçekli model (Virchow) CONCH düzeyinde; CONCH-V1.5 CONCH'tan düşük.
+  Ölçek ya da sürüm ITC tavanını belirlemiyor.
+
+### P9 eki (7 Aralık 2026, 13:40; P9 ölçütü görülmeden)
+
+İlk P9 koşusu epoch başına ~2 dk sürdü: UNI öznitelikleri (~42 GB) disk önbelleğine sığmıyor, her
+epoch diskten okunuyor. Değişiklik: öznitelikler ilk okumada RAM'de float16 tutulur (`--cache-f16`);
+P9'un 5 bölünmesi yeni klasörde (`p9uni_abmil_s{k}`) baştan koşulur. Önceki yavaş koşunun tamamlanan
+bölünmesi (`p0uni_abmil_s0`) yalnızca tutarlılık kontrolü olarak kullanılır. Ölçüm, öngörü ve karar
+kuralı değişmedi. P9 UNI üzerinde kalır; GigaPath'in UNI'den farkı küçük, gerekirse ayrıca ölçülür.

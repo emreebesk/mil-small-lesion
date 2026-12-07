@@ -12,6 +12,8 @@ import torch
 from torch.utils.data import Dataset
 
 FEATURE_KEYS = ("features", "feats", "feature", "x")
+NAME_MAP = "meta/name_convert.csv"  # özgün Camelyon16 adı -> Camelyon+ adı
+_CACHE: dict = {}  # --cache-f16: yol -> float16 tensör (süreç içinde, bölünmeler arasında paylaşılır)
 
 
 def index_features(feat_dir: str) -> dict:
@@ -43,22 +45,40 @@ def load_features(path: str) -> torch.Tensor:
 
 
 class BagDataset(Dataset):
-    def __init__(self, split_csv: str, split: str, feat_dir: str, max_patches: int | None = None, seed: int = 0):
+    def __init__(self, split_csv: str, split: str, feat_dir: str, max_patches: int | None = None, seed: int = 0,
+                 cache: bool = False):
         df = pd.read_csv(split_csv)
         self.df = df[df["split"] == split].reset_index(drop=True)
         idx = index_features(feat_dir)
         missing = [s for s in self.df["slide"] if s not in idx]
+        if missing and os.path.exists(NAME_MAP):
+            nm = pd.read_csv(NAME_MAP).set_index("slide")["origin"]
+            for s in missing:
+                if nm.get(s) in idx:
+                    idx[s] = idx[nm[s]]
+            missing = [s for s in self.df["slide"] if s not in idx]
         if missing:
             raise FileNotFoundError(f"{split}: {len(missing)} slaytın özniteliği yok, ör. {missing[:3]}")
         self.paths = [idx[s] for s in self.df["slide"]]
         self.max_patches = max_patches
         self.rng = np.random.default_rng(seed)
+        self.cache = cache
 
     def __len__(self):
         return len(self.df)
 
     def __getitem__(self, i):
-        x = load_features(self.paths[i])
+        p = self.paths[i]
+        if self.cache:
+            # Büyük öznitelik kümeleri (UNI, GigaPath) disk önbelleğine sığmayınca her epoch diskten okunuyor;
+            # ilk okumada RAM'de float16 tutulur, sonra float32'ye çevrilerek verilir.
+            x = _CACHE.get(p)
+            if x is None:
+                x = load_features(p).half()
+                _CACHE[p] = x
+            x = x.float()
+        else:
+            x = load_features(p)
         if self.max_patches and x.shape[0] > self.max_patches:
             # Bellek için rastgele alt örnekleme (sadece eğitimde kullan, deney günlüğüne yaz).
             sel = np.sort(self.rng.choice(x.shape[0], self.max_patches, replace=False))

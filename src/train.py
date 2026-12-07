@@ -65,6 +65,8 @@ def main():
     ap.add_argument("--wd", type=float, default=1e-5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-patches", type=int, default=None, help="sadece eğitimde rastgele alt örnekleme")
+    ap.add_argument("--cache-f16", action="store_true",
+                    help="öznitelikleri ilk okumada RAM'de float16 tut (UNI/GigaPath gibi büyük kümelerde hız)")
     ap.add_argument("--topk", type=int, default=6)
     ap.add_argument("--no-mean-mix", action="store_true")
     ap.add_argument("--fix-einsum", action="store_true", help="makaledeki iç çarpım formülü")
@@ -81,9 +83,9 @@ def main():
     set_seed(a.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    tr = BagDataset(a.split_csv, "train", a.feat_dir, max_patches=a.max_patches, seed=a.seed)
-    va = BagDataset(a.split_csv, "val", a.feat_dir)
-    te = BagDataset(a.split_csv, "test", a.feat_dir)
+    tr = BagDataset(a.split_csv, "train", a.feat_dir, max_patches=a.max_patches, seed=a.seed, cache=a.cache_f16)
+    va = BagDataset(a.split_csv, "val", a.feat_dir, cache=a.cache_f16)
+    te = BagDataset(a.split_csv, "test", a.feat_dir, cache=a.cache_f16)
     dim_in = tr[0][0].shape[1]
     print(f"train/val/test = {len(tr)}/{len(va)}/{len(te)} | dim_in={dim_in} | device={device}")
 
