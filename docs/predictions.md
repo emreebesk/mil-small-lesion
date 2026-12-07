@@ -476,3 +476,58 @@ seed 1 %94. İlk sıraya koyma: ABMIL %45-47, WiKG %62-64. Tümör yamalarına d
 - Karar kuralı: oracle − ABMIL = 2 puan < 10 -> model bulunabilen yamayı buluyor; sorun öznitelikte.
 - WiKG, ITC yamasına ABMIL'den daha fazla dikkat veriyor; ikincil ölçümdeki sonuç asıl ölçümde de
   tekrarlandı. "Bağlam ITC'yi dikkatte bastırır" hipotezi desteklenmiyor.
+
+## P10 — Evreleme kapısı: 4 sınıflı hata eşikte mi, boyutta mı? (7 Aralık 2026, koşudan önce)
+
+Neden: Tümör-negatif sıralama tavanda (P9), ama 4 sınıflı karar zayıf (bölünme loglarında ITC
+duyarlılığı %0-17, mikro %42-76, Macro-F1 0,57-0,66). İki açıklama: (a) eşik/kalibrasyon sorunu;
+(b) normalize dikkat lezyon boyutunu siliyor, mikro ve makro karışıyor. Seçenek 2 (boyuta duyarlı
+MIL) yalnızca (b) doğruysa anlamlı.
+
+Ölçüm (`src/stage_gate.py`): UNI, ABMIL seed 0 (`p9uni_abmil_s{k}`), birincil kural auc, `ckpt_auc.pt`.
+- Kollar aynı ikinci aşamayı kullanır: StandardScaler + çok sınıflı lojistik regresyon (C=1, sınıf
+  dengeli ağırlık). Bölünme k'da doğrulama katında eğitilir, test katında uygulanır.
+  A0 ham ABMIL argmax | A1 ABMIL'in 4 log-olasılığı | A2 = A1 + oracle boyut öznitelikleri |
+  A3 = A1 + ABMIL boyut öznitelikleri.
+- Oracle: UNI zor negatifli LR, P7b/P9 kurulumuyla yeniden eğitilir (kat içi ITC 0,857 yeniden
+  üretilmeli; tutmazsa raporlanır). Bölünme k'nın oracle'ı yalnızca k'nın eğitim slaytlarını görür.
+  Piksel etiketi kullandığı için A2 yalnızca boyut bilgisinin üst sınırıdır, yöntem değildir.
+- ABMIL yama skoru: softmax öncesi dikkat logit'i (ABMIL yamaları birbirinden bağımsız puanlar).
+- Boyut öznitelikleri (yama skoru + yama koordinatı): τ1, τ2 = o bölünmenin doğrulama katındaki
+  negatif slaytların yama skorlarının %99,9 ve %99,99 yüzdeliği. log(1+#{s>τ1}), log(1+#{s>τ2}),
+  τ1 üstü yamaların en büyük 8-komşu bağlı bileşeni log(1+yama sayısı), bileşenlerin sınırlayıcı
+  kutularının en uzun kenarı (mm).
+- Birincil ölçü: 5 test katının havuzlanmış 4 sınıflı Macro-F1'i; fark için kat×sınıf tabakalı
+  eşleştirilmiş bootstrap (2000), %95 GA.
+- Mekanizma: mikro-makro AUC (yalnızca mikro ve makro slaytlar, log p_makro − log p_mikro, kat içi
+  ortalama) ve mikro↔makro karışma sayısı.
+- QWK, sınıf duyarlılıkları ve karışıklık matrisleri raporlanır, karara girmez.
+- İkincil, karara girmez: A2d/A3d (+ en yüksek skor ve ilk 5 ortalaması), A3i (ABMIL örnek düzeyi
+  tümör skoru), A1u (sınıf ağırlıksız kalibrasyon), çapraz uydurma (ikinci aşama diğer 4 katın test
+  tahminleriyle eğitilir).
+
+Öngörüler:
+1. A0: ITC duyarlılığı ≤ 0,20; yanlış sınıflanan gerçek mikroların çoğu makroya değil negatife gider.
+2. A0 mikro-makro AUC (kat içi) ≥ 0,90.
+3. A1 − A0 Macro-F1 ≥ +0,02.
+4. Senaryolar (Δ_O = A2 − A1, Δ_M = A3 − A1, Macro-F1): A %40, B %30, C %15, D %15.
+
+Karar kuralı:
+- A: Δ_O < +0,01. Boyut körlüğü desteklenmiyor; Seçenek 2 kapanır.
+- D: Δ_O ≥ +0,01 ama GA alt sınırı ≤ 0. Kararsız; Seçenek 2'ye zaman yatırılmaz.
+- A*: Δ_O'nun GA alt sınırı > 0 ama mikro-makro AUC A2'de A1'den yüksek değil. Kazanç boyuttan
+  gelmiyor; Seçenek 2 için A gibi.
+- B: Δ_O'nun GA alt sınırı > 0, mikro-makro AUC artıyor, Δ_M'nin GA alt sınırı > 0 ve Δ_M ≥ Δ_O/2.
+  Seçenek 2: zayıf denetimli dikkat haritası geometrisi başlığı.
+- C: Δ_O anlamlı ve mekanizma tutuyor, ama B değil. Seçenek 2: yöntem, MIL'in boyut bilgisini
+  çıkaramamasını kapatmak.
+- A, A* ya da D çıkarsa 10 Aralık'ta hocaya sorulacak: güçlendirilmiş teşhis makalesi mi, aynı
+  tahminler üzerinde belirsizlikle seçici triyaj mı.
+
+Oracle sağlamlık kontrolleri (P9'u sınar; aynı koşuda, kapıdan sonra): okuma kuralı (ilk 3/5/10
+ortalaması), slayt-dengeli ağırlık, 2. tur zor negatif, MLP. Kural: herhangi bir varyant kat içi ITC
+AUC'de ABMIL-UNI'yi ≥ 0,05 geçerse "UNI'de MIL tavanda" cümlesi geri çekilir, boşluk raporlanır.
+Öngörü: hiçbiri ≥ 0,05 geçmez.
+
+Sınırlar: tek seed; ikinci aşama doğrulama katında ~11 ITC ile eğitiliyor; 54 ITC ile Macro-F1
+gürültülü.
