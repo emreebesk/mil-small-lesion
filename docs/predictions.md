@@ -389,3 +389,31 @@ Karar kuralı:
   (küçük lezyon) olarak sabitlenir, seed eklenir.
 - B < 0,03: UNI'de de MIL tavanda. Katkı temsil tarafında kalır (model seçimi); MIL tarafında
   yöntem kazancı iddia edilmez.
+
+## P0 ölçüt 2 ve 4, P8 sonucu (7 Aralık 2026; 3 seed, `ozet_{kural}_3seed`, `center_check_seeds`)
+
+WiKG k=6 − ABMIL, ITC tümör-negatif AUC (OOF, seed ortalaması):
+
+| kural | fark [%95 GA] |
+|---|---|
+| auc (birincil) | -0,031 [-0,099, +0,033] |
+| nll | +0,004 [-0,047, +0,053] |
+| f1 | -0,025 [-0,094, +0,041] |
+| f1_floor5 | -0,025 [-0,094, +0,041] |
+| last | -0,019 [-0,093, +0,052] |
+
+- P0 ölçüt 2 (en az 4 kuralda < 0): tam sınırda tuttu (4/5; nll'de +0,004).
+- P0 ölçüt 4 (kat içi fark < 0): seed'ler -0,037, -0,011, +0,007; ortalama -0,014. Zayıf biçimde tuttu.
+- P0 genel: dört ölçüt de teknik olarak tuttu, yanlışlama koşulu gerçekleşmedi. Ama etki küçük
+  (0 ile -0,03 arası), hiçbir kuralda anlamlı değil ve en erken epoch'ları seçen nll kuralında
+  kayboluyor. Raporlanacak cümle: "WiKG ITC'de çoğu kuralda biraz geride; anlamlı bir kayıp yok."
+
+P8 — tutmadı. Fark-farkı (zayıf ITC farkı − belirgin ITC farkı): seed 0 -0,045, seed 1 -0,117,
+seed 2 +0,080; seed 1-2 ortalaması -0,019 (öngörü: ikisi de < 0 ve ortalama <= -0,03).
+Yanlışlama eşiğine (ortalama >= 0) de ulaşmadı: kararsız. 21 zayıf ITC slaytıyla seed'den seed'e
+fark ±0,1 oynuyor. "Bağlam zayıf lezyonu seyreltir" iddiası desteklenmiyor; makaleye girmez.
+
+Sonradan gözlemin geri çekilmesi: seed 0'da ITC farkı geç epoch'larda büyüyordu (last -0,067).
+3 seed'de büyümüyor (auc -0,031, last -0,019). "Fark eğitim uzadıkça büyür" gözlemi tekrarlanmadı.
+WiKG'nin doğrulama NLL'inin geç epoch'larda ABMIL'den çok daha fazla şiştiği gözlemi duruyor, ama
+bu ITC farkına yansımıyor.
