@@ -617,3 +617,9 @@ Karar kuralı:
   bulgusu olarak raporlanır.
 - c'de ρ(dikkat) < 0,40 ise "model fiziksel boyutu izliyor" iddiası yazılmaz; kazanç yalnızca "boyutla
   ilişkili sinyal" olarak raporlanır.
+
+### P11 eki (9 Aralık 2026; koşulmadı, sonuç yok)
+
+P11, 10 Aralık sunumundan sonraya ertelendi; sunumda gelecek çalışma olarak raporlanır. Ön-kayıt
+(ölçüm, öngörüler, karar kuralı) değişmedi. 40× öznitelikle ITC deneyi de gelecek çalışma olarak
+listelenir; henüz ön-kaydı yok.
