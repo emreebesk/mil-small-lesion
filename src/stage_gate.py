@@ -9,6 +9,8 @@ bölünme k'da doğrulama katında eğitilir, test katında uygulanır):
 Boyut öznitelikleri: τ1/τ2 = doğrulama katındaki negatif slaytların yama skorlarının %99,9/%99,99 yüzdeliği;
 log(1+#{s>τ1}), log(1+#{s>τ2}), τ1 üstü yamaların en büyük 8-komşu bileşeni log(1+n), bileşen kutularının
 en uzun kenarı (mm).
+slides.csv ayrıca P12b için attn_mass_core (softmax dikkatinin çekirdek tümör yamalarına düşen toplamı) ve
+n_core (çekirdek yama sayısı; annotasyonsuz slaytta 0, pay NaN) içerir. Ablasyon: src/size_ablation.py.
 
 Kullanım (Colab, repo kökünden):
 python -m src.stage_gate --feat-dir /content/f_UNI --runs "$R/p9uni_abmil_s{k}" --out "$R/p10" --robust
@@ -247,9 +249,13 @@ def main():
                     z = (torch.softmax(att, 0).unsqueeze(-1) * h).sum(0)
                     p = torch.softmax(model.classifier(z), -1).cpu().numpy()
                     tum = (torch.logsumexp(inst[:, 1:], -1) - inst[:, 0]).cpu().numpy()
+                    w = torch.softmax(att, 0).cpu().numpy()
                     att = att.cpu().numpy()
                 pdiff.append(np.abs(p - pr[role].loc[s, P_COLS].values.astype(float)).max())
                 per[(role, s)] = {"oracle": probes[k].decision_function(x32), "attn": att, "inst": tum}
+                # P12b: softmax dikkatinin çekirdek tümör yamalarına düşen toplamı
+                ci_ = core_idx.get(s)
+                per[(role, s)]["mass"] = (float(w[ci_].sum()), len(ci_)) if ci_ is not None else (np.nan, 0)
                 if role == "test":
                     top10[s] = np.sort(per[(role, s)]["oracle"])[::-1][:10]
         thr = {}
@@ -258,7 +264,8 @@ def main():
             thr[sc] = (np.quantile(v, a.q1), np.quantile(v, a.q2))
         for (role, s), d in per.items():
             r = {"slide": s, "label": int(slides[s]), "k": k, "role": role, "fold": fold[s],
-                 **{c: float(pr[role].loc[s, c]) for c in P_COLS}}
+                 **{c: float(pr[role].loc[s, c]) for c in P_COLS},
+                 "attn_mass_core": d["mass"][0], "n_core": d["mass"][1]}
             for sc in SCORERS:
                 for fn, fv in size_feats(d[sc], xy_all[s], *thr[sc]).items():
                     r[f"{sc}_{fn}"] = fv
