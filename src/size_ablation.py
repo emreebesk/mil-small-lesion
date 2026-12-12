@@ -33,7 +33,7 @@ for sc, tag in (("attn", "A3"), ("oracle", "A2")):
     ARMS[tag] = [f"{sc}_{c}" for c in COUNT + GEOM]
 XF = ["A1", "A3c", "A3g", "A3"]
 PAIRS = [("A3", "A3c"), ("A3g", "A3c"), ("A3c", "A1"), ("A3g", "A1"), ("A3", "A1"),
-         ("A2", "A2c"), ("A2g", "A2c"), ("A3xf", "A3cxf"), ("A3xf", "A1xf")]
+         ("A2", "A2c"), ("A2g", "A2c"), ("A3xf", "A3cxf"), ("A3gxf", "A3cxf"), ("A3xf", "A1xf")]
 SHORT = ["N", "ITC", "Mi", "Ma"]
 
 
@@ -143,6 +143,8 @@ def main():
     ap.add_argument("--run", nargs=2, action="append", required=True, metavar=("AD", "KLASÖR"))
     ap.add_argument("--primary", nargs="*", default=None, help="P12 kararına giren koşular (varsayılan: adı UNI ile başlayanlar)")
     ap.add_argument("--p11", nargs="*", default=[], help="P11 kararına giren koşular (ör. UNI s1, UNI s2, CONCH s2)")
+    ap.add_argument("--ek", nargs="*", default=None,
+                    help="P12 eki (çapraz uydurmada geometri > sayım) için koşular (varsayılan: --p11 koşuları)")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
@@ -201,6 +203,18 @@ def main():
             "Seçenek 2 kesinleşir; yöntem iki aşamalı başlık üzerine kurulur, ana sonuç UNI (3 seed), CONCH ikincil"
             if k_ >= 2 else "P10 seed 0'a özgü; makale teşhis makalesi olarak kalır, P10 keşif bulgusu"))
         L.append("  (P11c için ayrıca: python -m src.diam_check)")
+    ek = a.ek if a.ek is not None else a.p11
+    if ek:
+        L += ["", f"P12 eki (seed 0'da görülen desen, bağımsız koşularda): {', '.join(ek)}"]
+        held = []
+        for n in ek:
+            d0, lo, hi = R[n]["ci"][("A3gxf", "A3cxf")]
+            held.append(lo > 0)
+            L.append(f"  {n}: A3gxf − A3cxf Macro-F1 {d0:+.3f} [{lo:+.3f}, {hi:+.3f}] -> {'tuttu' if lo > 0 else 'tutmadı'}")
+        k_ = sum(held)
+        L.append(f"  KARAR: {k_}/{len(ek)} -> " + (
+            "fiziksel birimli geometri modeller arasında taşınıyor, sayım taşınmıyor: bulgu olarak yazılır"
+            if k_ >= 2 else "seed 0'a özgü gözlem olarak kalır"))
     txt = "\n".join(L)
     print(txt)
     if a.out:

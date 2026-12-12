@@ -662,3 +662,44 @@ Karar kuralı:
   M < 0,20 ise dikkat tümörde toplanmıyor demektir; boyut körlüğü "sıkıştırma" olarak yazılmaz, açıklama
   yeniden kurulur. İkisinin arasında kalırsa sayılar olduğu gibi raporlanır, mekanizma cümlesi yumuşatılır.
 - CONCH koşusu ikincil, karara girmez.
+
+## P11c sonucu (12 Aralık 2026; `results/p11_diam_s0.txt`, UNI seed 0, P10 test slaytları)
+
+Annotasyonlu tümörlü test slaytı 460 (ITC 47, mikro 165, makro 248).
+
+| skorlayıcı | ρ (hepsi) | ρ (mikro+makro) | yalnızca çapla mikro-makro AUC | medyan tahmini çap mm (ITC / mikro / makro) |
+|---|---|---|---|---|
+| oracle | 0,913 | 0,915 | 0,981 | 0,25 / 0,75 / 4,67 |
+| ABMIL dikkati | 0,838 | 0,835 | 0,957 | 0,25 / 0,75 / 4,23 |
+| ABMIL yama sınıflandırıcısı | 0,806 | 0,799 | 0,947 | 0,25 / 0,62 / 3,98 |
+
+Gerçek çap medyanı: 0,15 / 0,83 / 5,15 mm.
+
+- Öngörü 3 tuttu: ρ(dikkat) 0,838 ≥ 0,60, ρ(oracle) 0,913 ≥ 0,70. Karar kuralına göre "model fiziksel boyutu
+  izliyor" cümlesi yazılabilir (eşik 0,40).
+- Çekince (sonradan): ρ büyük ölçüde sınıflar arası farktan geliyor (mikro ile makro arasında 6 kat çap
+  farkı). Sınıf içi ρ ölçülmedi. ITC çapı fazla tahmin ediliyor (0,25'e karşı 0,15 mm): yama 0,124 mm, ölçü
+  en az bir yama genişliği verir. Makro çapı az tahmin ediliyor (4,2'ye karşı 5,2 mm).
+
+### P12 eki (12 Aralık 2026, 18:45; yalnızca UNI seed 0 görüldü, seed 1, 2 ve CONCH seed 2 henüz koşulmadı)
+
+UNI seed 0 ön izlemesi (`results/p12_s0_onizleme.txt`; P12'nin kararı üç UNI koşusuyla verilecek):
+A3 − A3c mikro-makro AUC +0,006 [-0,000, +0,013], Macro-F1 +0,009 [-0,001, +0,019]; A3c − A1 mikro-makro
+AUC +0,072 (sayım tek başına A3 kazancının ~%90'ı). Oracle'da A2 − A2c mikro-makro AUC +0,009
+[+0,003, +0,017] anlamlı.
+
+Sonradan gözlem (ön-kayıtta yoktu): çapraz uydurmada geometri sayımdan belirgin iyi. A3gxf Macro-F1 0,646,
+A3cxf 0,598, A1xf 0,616; A3xf − A3cxf Macro-F1 +0,035 [+0,016, +0,054]. Sayım öznitelikleri çapraz uydurmada
+A1xf'in bile altında. Olası açıklama: eşik üstü yama sayısı her modelin skor dağılımına bağlı, çap ise mm
+cinsinden fiziksel bir büyüklük; bu yüzden geometri bir modelden ötekine taşınıyor, sayım taşınmıyor.
+Çapraz uydurma kaybı (A3 − A1, aynı modele göre −0,049 Macro-F1) çoğunlukla negatif ve ITC'den geliyor
+(sınıf F1 kaybı N +0,064, ITC +0,073, mikro +0,042, makro +0,019): mikro/makro kazancı büyük ölçüde korunuyor.
+
+Bu desen tek koşudan çıktığı için bağımsız koşularda sınanır (koşulardan önce yazıldı):
+- Hipotez: A3gxf − A3cxf Macro-F1 GA alt sınırı > 0, kalan üç koşunun (UNI seed 1, UNI seed 2, CONCH seed 2)
+  en az ikisinde.
+- Tutarsa: "fiziksel birimli geometri modeller arasında taşınıyor, sayım taşınmıyor" bulgu olarak yazılır ve
+  P12a kararının yanında raporlanır (P12a'nın kararını değiştirmez; P12a aynı model içindeki katkıyı soruyor).
+- Tutmazsa: seed 0'a özgü gözlem olarak kalır.
+- Çapraz uydurma kırılımı bütün koşularda raporlanır; kayıp yine negatif ve ITC'de toplanırsa yöntemde boyut
+  dalının yalnızca mikro/makro kararına girmesi (koşullu ayrıştırma) gerekçelenir.

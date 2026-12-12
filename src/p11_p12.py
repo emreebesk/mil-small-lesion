@@ -25,7 +25,8 @@ def say(msg):
 
 
 def ensure_feats(name, feat_dir, zip_path, dry):
-    n = len(index_features(feat_dir)) if os.path.isdir(feat_dir) else 0
+    ok_flag = os.path.join(feat_dir, ".acildi")
+    n = len(index_features(feat_dir)) if os.path.exists(ok_flag) else 0
     if n:
         say(f"{name}: {feat_dir} hazır ({n} dosya)")
         return
@@ -45,6 +46,7 @@ def ensure_feats(name, feat_dir, zip_path, dry):
     say(f"{name}: {n} öznitelik dosyası")
     if n == 0:
         raise SystemExit(f"{name}: zip açıldı ama .pt/.h5 bulunamadı")
+    open(ok_flag, "w").write(f"{zip_path}\n{n}\n")  # yarıda kalan açma bir sonraki çalıştırmada baştan yapılır
 
 
 def main():
