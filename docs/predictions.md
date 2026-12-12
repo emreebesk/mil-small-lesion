@@ -623,3 +623,42 @@ Karar kuralı:
 P11, 10 Aralık sunumundan sonraya ertelendi; sunumda gelecek çalışma olarak raporlanır. Ön-kayıt
 (ölçüm, öngörüler, karar kuralı) değişmedi. 40× öznitelikle ITC deneyi de gelecek çalışma olarak
 listelenir; henüz ön-kaydı yok.
+
+## P12 — Boyut sinyali sayımdan mı, geometriden mi geliyor? Dikkat tümörde ne kadar yoğunlaşıyor? (12 Aralık 2026, koşudan önce)
+
+Neden: Yenilik iddiası "piksel etiketi olmadan, dikkatten lezyon geometrisi". Ağırlıkları normalize etmeden
+saymak bilinen bir fikir (Additive MIL, toplam havuzlama); geometri sayımın üstüne bir şey katmıyorsa iddia
+"sayım"a iner. İkinci olarak, boyut körlüğü açıklamasının dayanağı ölçülmedi: softmax ağırlığının tümörde
+toplandığı ve tümöre düşen toplam payın tümör yaması sayısıyla neredeyse değişmediği varsayılıyor. P6 bunu
+yalnızca ITC'de ölçtü. Bu ölçümlerin hiçbiri henüz yapılmadı; P10 seed 0'ın ablasyon sonuçları görülmedi.
+
+Ölçümler (P11'in koşuları ve P10 seed 0: UNI seed 0, 1, 2 ve CONCH seed 2; stage_gate'in slides.csv'si;
+ikinci aşama P10'daki gibi, bölünme k'nın doğrulama katında eğitilir, test katında uygulanır;
+`src/size_ablation.py`):
+a) Ablasyon kolları: A3c = A1 + {n1, n2} (sayım), A3g = A1 + {cc, diam} (geometri: τ1 üstü yamaların en
+   büyük 8-komşu grubu ve çapı), A3 = dördü (P10). Oracle için aynı üçlü (A2c, A2g, A2) yalnızca üst sınır
+   olarak raporlanır. Karşılaştırmalar: A3 − A3c (geometrinin sayıma katkısı, birincil), A3g − A3c.
+   Ölçüler: mikro-makro AUC (birincil; soru doğrudan mikro/makro ayrımı), Macro-F1 ve mikro↔makro karışma
+   (ikincil). Eşleştirilmiş bootstrap, P10 ile aynı (kat×sınıf tabakalı, 2000 tekrar).
+b) Dikkat payı: annotasyonlu mikro ve makro test slaytlarında softmax dikkatinin çekirdek tümör yamalarına
+   (merkezi tümörde ya da en az %25'i tümör) düşen toplamı M ve çekirdek yama sayısı n. Sınıf başına medyan
+   M ve n, medyanların makro/mikro oranı, mikro+makroda Spearman ρ(M, n). stage_gate bu iki sütunu
+   slides.csv'ye ekler; seed 0 için stage_gate yeniden koşulur (P10 sonuçları yeniden üretilmeli).
+c) Çapraz uydurma kırılımı (açıklayıcı, karar yok): A1xf, A3xf ile A1, A3 arasında sınıf başına F1.
+
+Öngörüler:
+1. Geometri sayıma az şey katar: A3 − A3c mikro-makro AUC farkı < +0,02 ve GA'sı 0'ı kapsar
+   (3 UNI koşusunun en az ikisinde).
+2. A3g ile A3c arasında mikro-makro AUC farkı |Δ| < 0,02 (3 UNI koşusunun en az ikisinde).
+3. Medyan M mikroda ≥ 0,40, makroda ≥ 0,80; M oranı (makro/mikro) < 3, n oranı > 20.
+
+Karar kuralı:
+- 3 UNI koşusunun en az ikisinde A3 − A3c mikro-makro AUC GA alt sınırı > 0: geometri sayımın üstüne katkı
+  yapıyor. Yöntemin yenilik iddiası "geometri" olur; uçtan uca dalda bağlı grup ve çap çekirdek bileşendir.
+- Aksi halde: iddia "normalize edilmemiş sayım boyutu geri getiriyor"a daralır. Uçtan uca yöntem sayım dalı
+  olarak kurulur, Additive MIL / toplam havuzlama doğrudan kıyas olur, geometri yalnızca ablasyonda
+  raporlanır.
+- b: M oranı < 3 ve n oranı > 20 ise "softmax boyutu sıkıştırıyor" cümlesi ölçümle yazılır. Mikroda medyan
+  M < 0,20 ise dikkat tümörde toplanmıyor demektir; boyut körlüğü "sıkıştırma" olarak yazılmaz, açıklama
+  yeniden kurulur. İkisinin arasında kalırsa sayılar olduğu gibi raporlanır, mekanizma cümlesi yumuşatılır.
+- CONCH koşusu ikincil, karara girmez.
