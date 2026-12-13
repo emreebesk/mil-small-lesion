@@ -819,3 +819,41 @@ Karar kuralı:
 - E2E-G Macro-F1, iki aşamalı A3'ün altında kalırsa (3 seed'in en az ikisinde) bildirinin yöntemi iki aşamalı
   başlıktır; E2E denenmiş ve raporlanmış alternatif olur.
 - Yöntem çalışmıyorsa (iki dal da ABMIL'i geçemezse): bildiri teşhis + iki aşamalı başlık olarak yazılır.
+
+## P13 sonucu (13 Aralık 2026; `results/p13_rapor.txt`)
+
+Test, 5 katın birleşimi, her model kendi `auc` epoch'unda. Macro-F1 / kat içi mikro-makro AUC / mikro↔makro karışma /
+kat içi ITC-negatif AUC:
+
+| seed | ABMIL | E2E-S | E2E-G | iki aşamalı A3 |
+|---|---|---|---|---|
+| 0 | 0,619 / 0,881 / 86 / 0,842 | 0,633 / 0,869 / 91 / 0,868 | 0,611 / 0,879 / 94 / 0,869 | 0,691 / 0,959 / 36 / 0,839 |
+| 1 | 0,650 / 0,870 / 73 / 0,861 | 0,649 / 0,866 / 74 / 0,865 | 0,632 / 0,870 / 80 / 0,842 | 0,702 / 0,958 / 34 / 0,852 |
+| 2 | 0,630 / 0,878 / 70 / 0,826 | 0,628 / 0,872 / 77 / 0,877 | 0,631 / 0,873 / 75 / 0,871 | 0,699 / 0,962 / 30 / 0,835 |
+
+Farklar (hasta kümeli bootstrap, %95 GA):
+
+| seed | E2E-G − ABMIL Macro-F1 | E2E-S − ABMIL Macro-F1 | E2E-G − E2E-S mikro-makro AUC | E2E-G − ABMIL ITC AUC | E2E-S − ABMIL ITC AUC |
+|---|---|---|---|---|---|
+| 0 | -0,007 [-0,035, +0,020] | +0,014 [-0,017, +0,048] | +0,009 [-0,006, +0,025] | +0,027 [+0,001, +0,060] | +0,026 [-0,003, +0,052] |
+| 1 | -0,018 [-0,055, +0,017] | -0,001 [-0,043, +0,036] | +0,003 [-0,010, +0,018] | -0,019 [-0,049, +0,012] | +0,004 [-0,030, +0,035] |
+| 2 | +0,001 [-0,018, +0,025] | -0,002 [-0,025, +0,022] | +0,000 [-0,007, +0,008] | +0,045 [+0,005, +0,084] | +0,050 [+0,014, +0,089] |
+
+Kanıt haritasından çap (e > 0,5) ile XML çapı, Spearman ρ: E2E-S 0,928 / 0,395 / 0,086; E2E-G 0,884 / 0,391 / 0,061
+(seed 0 / 1 / 2). Kayıtlı ile yeniden hesaplanan olasılık farkı en çok 0,0000.
+
+- KARAR: Yöntem çalışmıyor (E2E-G 0/3, E2E-S 0/3). ITC zararı yok (0/3). Geometri iddiası yalnızca iki aşamalı
+  başlık için (0/3). E2E-G üç seed'de de iki aşamalı A3'ün altında → bildirinin yöntemi iki aşamalı başlık; uçtan uca
+  deneme raporlanan negatif sonuç.
+- Öngörü 1 tutmadı (ortalama E2E-G − ABMIL Macro-F1 −0,008; +0,03 … +0,05 beklemiştim). Öngörü 2 tuttu, ama ikisi de
+  etkisiz olduğu için. Öngörü 3 tuttu. Öngörü 4 tutmadı (ortalama ρ 0,445; seed'den seed'e 0,06 … 0,93).
+- Boyut dalı mikro/makro kararını fiilen değiştirmiyor: mikro-makro AUC'ler ABMIL'inkiyle aynı düzeyde, karışma
+  azalmıyor. Neden sorusu sonradan tanıda (`src/p13_diag.py`, `results/p13_tani.txt`): δ'nın büyüklüğü, eğitim kaybı,
+  epoch kuralı, kanıt haritasının yayılımı.
+
+Sonradan gözlem (ön-kayıtta yalnızca zarar kontrolü vardı, iyileşme sorulmadı): yardımcı zayıf denetim kayıpları
+(negatif slaytta bütün kanıt 0, tümörlü slaytta en yüksek kanıt 1) ITC'yi iyileştiriyor gibi. Ortalama kat içi ITC AUC
+ABMIL 0,843, E2E-S 0,870, E2E-G 0,861; E2E-S farkı iki seed'de anlamlı ya da sınırda. 0,870, P9'daki piksel etiketli
+referansın (0,858) üstünde, sağlamlık kontrolündeki en iyi referansın (0,881) altında. Tek koşu ailesinden çıkan bir
+desen; sınanmadan bulgu olarak yazılmaz. Sınamak için yeni eğitim gerekir (ör. yalnızca yardımcı kayıplı ABMIL,
+boyut dalı olmadan, yeni seed'ler ya da CONCH); yapılırsa önce ön-kayda alınır.
