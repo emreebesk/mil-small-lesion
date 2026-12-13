@@ -28,6 +28,7 @@ def deltas(R, pat, rule, feat_dir, cache):
     import torch
     from .dataset import index_features, load_coords, load_features
     from .models import build_model
+    from .stage_gate import size_feats
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     xy_all = load_coords("meta/patch_coords.npz")
     paths = index_features(feat_dir)
@@ -48,8 +49,10 @@ def deltas(R, pat, rule, feat_dir, cache):
                 cache[s] = load_features(paths[s]).half()
             with torch.no_grad():
                 m(cache[s].float().unsqueeze(0).to(dev), xy=torch.from_numpy(xy_all[s].astype(np.float32)).to(dev))
+            e = m.last["e"].float().cpu().numpy()
             rows.append({"slide": s, "label": y, "delta": float(m.last["delta"]), "count": float(m.last["s"][0]) * 5,
-                         "k": k})
+                         "k": k, "n05": int((e > 0.5).sum()), "emax": float(e.max()),
+                         "diam": size_feats(e, xy_all[s].astype(np.float32), 0.5, 0.9)["diam"]})
     return pd.DataFrame(rows)
 
 
@@ -121,6 +124,18 @@ def main():
                         rho = spearmanr(sub.delta, les.loc[sub.slide, "largest_focus_mm"].values).statistic
                         line += f" | ρ(δ, gerçek çap) {rho:.3f}"
                 L.append(line)
+                # kanıt haritasının yayılımı: e > 0,5 yama sayısı ve çap, seed başına
+                for sd, G in D.groupby("seed"):
+                    med = {c: G[G.y == c][["n05", "diam", "emax"]].median() for c in (0, 1, 2, 3)}
+                    r_ = ""
+                    if les is not None:
+                        gg = G[(G.y >= 1) & G.slide.isin(les.index)]
+                        if len(gg) > 2:
+                            r_ = f" | ρ(çap, gerçek) {spearmanr(gg.diam, les.loc[gg.slide, 'largest_focus_mm'].values).statistic:.3f}"
+                    L.append(f"      seed {sd}: medyan e>0,5 yama N/ITC/mikro/makro "
+                             f"{med[0].n05:.0f}/{med[1].n05:.0f}/{med[2].n05:.0f}/{med[3].n05:.0f} | medyan çap mm "
+                             f"{med[1].diam:.2f}/{med[2].diam:.2f}/{med[3].diam:.2f} (ITC/mikro/makro) | "
+                             f"medyan maks e N {med[0].emax:.2f}{r_}")
     txt = "\n".join(L)
     print(txt)
     if a.out:
