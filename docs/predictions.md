@@ -857,3 +857,35 @@ ABMIL 0,843, E2E-S 0,870, E2E-G 0,861; E2E-S farkı iki seed'de anlamlı ya da s
 referansın (0,858) üstünde, sağlamlık kontrolündeki en iyi referansın (0,881) altında. Tek koşu ailesinden çıkan bir
 desen; sınanmadan bulgu olarak yazılmaz. Sınamak için yeni eğitim gerekir (ör. yalnızca yardımcı kayıplı ABMIL,
 boyut dalı olmadan, yeni seed'ler ya da CONCH); yapılırsa önce ön-kayda alınır.
+
+### P13 sonradan tanı (13 Aralık 2026; `results/p13_tani.txt`, `ddbaf0e` ile; kararı değiştirmez)
+
+Açıklayıcı analiz, ön-kayıtta yoktu. Kanıt yayılımı kısmı (`d578d10`) bu koşuda yok.
+
+1. **Kod hatası yok.** δ sıfır değil ve eğitimle büyüyor: ortalama |δ| `auc` → `last` E2E-S 0,034 → 0,098, E2E-G 0,018 →
+   0,071. Son epoch'ta makroda doğru yöne kayıyor (medyan δ E2E-S +0,19, E2E-G +0,07), gerçek çapla ilişkisi artıyor
+   (ρ E2E-S 0,15 → 0,36, E2E-G 0,36 → 0,54). Ön-kayıttaki "δ her yerde 0 → hata, yeniden koş" koşulu tetiklenmedi.
+2. **Seçilen epoch'ta dal fiilen kapalı.** `auc` ckpt'de sınıf logit'lerine kayma ±0,01–0,02; mikro+makro slaytların
+   %53 / %59'unda doğru yöne itiyor (yazı tura düzeyi).
+3. **Epoch kuralı kurtarmıyor.** Üç seed ortalaması, Macro-F1 / mikro-makro AUC / karışma:
+
+   | kural | ABMIL | E2E-S | E2E-G |
+   |---|---|---|---|
+   | auc | 0,633 / 0,876 / 76 | 0,637 / 0,869 / 81 | 0,625 / 0,874 / 83 |
+   | nll | 0,626 / 0,891 / 77 | 0,612 / 0,890 / 78 | 0,612 / 0,891 / 77 |
+   | last | 0,621 / 0,865 / 80 | 0,630 / 0,855 / 85 | 0,624 / 0,861 / 84 |
+
+   Hiçbir kuralda E2E mikro-makro AUC'yi artırmıyor ya da karışmayı azaltmıyor. `last`'ta E2E-S'nin küçük Macro-F1 artısı
+   (+0,009) mikro/makro ayrımından gelmiyor (AUC −0,010, karışma +5).
+4. **Eğitim kümesi hızla ezberleniyor.** Eğitim kaybı (CE + yardımcı) epoch 0 / 4 / 10 / 49: ABMIL 0,63 / 0,18 / 0,04 /
+   0,004; E2E'ler benzer. `auc` epoch'undaki kayıp 0,17–0,23, yani seçim ~4. epoch civarında.
+
+Yorum (sonradan, sınanmadı): ABMIL dalı eğitim slaytlarında mikro/makroyu birkaç epoch'ta ayırıyor. Sıfırdan başlayan δ'ya
+düzeltecek eğitim hatası kalmıyor; δ ancak eğitim kümesi ezberlendikten sonra büyüyor ve o noktada genelleme sinyali
+taşımıyor. İki aşamalı başlık ise temel modelin görmediği kat (val) üzerinde kuruluyor; boyut öznitelikleri tam da temel
+modelin yanıldığı slaytlarda öğreniliyor. Bildirideki "neden iki aşamalı" cümlesinin adayı bu, bulgu olarak değil
+açıklama olarak yazılır.
+
+Yan gözlem: ABMIL'in mikro-makro AUC'si `nll` kuralında 0,891, `auc` kuralında 0,876. A3 − A1 kazancı `auc` ckpt'leri
+üzerinde ölçüldü. Sağlamlık için `stage_gate --rule nll` ile tekrarlanmalı (UNI açılan bir sonraki Colab oturumuna,
+kanıt yayılımı tanısıyla birlikte).
