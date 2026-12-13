@@ -703,3 +703,69 @@ Bu desen tek koşudan çıktığı için bağımsız koşularda sınanır (koşu
 - Tutmazsa: seed 0'a özgü gözlem olarak kalır.
 - Çapraz uydurma kırılımı bütün koşularda raporlanır; kayıp yine negatif ve ITC'de toplanırsa yöntemde boyut
   dalının yalnızca mikro/makro kararına girmesi (koşullu ayrıştırma) gerekçelenir.
+
+## P11 sonucu (13 Aralık 2026; `results/p11_p12_rapor.txt`, `results/p11_*/summary.txt`)
+
+| koşu | A3 − A1 Macro-F1 [GA] | A3 − A1 mikro-makro AUC | mikro↔makro karışma A1 → A3 | kat içi ITC AUC (ABMIL) | hüküm |
+|---|---|---|---|---|---|
+| UNI seed 1 | +0,062 [+0,043, +0,081] | +0,086 | 79 → 34 | 0,861 | tuttu |
+| UNI seed 2 | +0,061 [+0,041, +0,081] | +0,089 | 74 → 30 | 0,826 | tuttu |
+| CONCH seed 2 | +0,037 [+0,017, +0,059] | +0,059 | 78 → 44 | 0,787 | tuttu |
+| (UNI seed 0, P10; `p12_uni_s0` birebir yeniden üretti) | +0,066 [+0,046, +0,086] | +0,078 | 84 → 36 | 0,842 | — |
+
+- KARAR: 3/3 → Seçenek 2 kesinleşir. Ana sonuç UNI (3 seed), CONCH ikincil.
+- Öngörü 1 tuttu (3/3). Öngörü 2 tuttu (CONCH +0,037 < UNI +0,061–0,066). Öngörü 3 tuttu (P11c, UNI seed 0:
+  ρ dikkat 0,838, oracle 0,913). Diğer koşularda da: ρ dikkat UNI seed 1 0,824, seed 2 0,854, CONCH 0,872;
+  oracle CONCH 0,897.
+- Çapraz uydurmada (ikinci aşama diğer katların modelleriyle) A3xf − A1xf Macro-F1: UNI seed 0 +0,017 [-0,011,
+  +0,044], seed 1 +0,004 [-0,021, +0,029], seed 2 +0,041 [+0,018, +0,064], CONCH +0,030 [+0,009, +0,052];
+  mikro-makro AUC kazancı dördünde de anlamlı (+0,062 … +0,094). İki aşamalı başlığın sınıf kararı modeller
+  arasında taşınırken kırılgan, mikro/makro sıralaması taşınıyor. Uçtan uca yöntemin gerekçelerinden biri.
+
+## P12 sonucu (13 Aralık 2026; `results/p11_p12_rapor.txt`)
+
+a) Sayım mı geometri mi:
+
+| koşu | A3 − A3c mikro-makro AUC [GA] | A3 − A3c Macro-F1 [GA] | A3g − A3c mikro-makro AUC [GA] | karışma A3c → A3 |
+|---|---|---|---|---|
+| UNI seed 0 | +0,006 [-0,000, +0,013] | +0,009 [-0,001, +0,019] | +0,004 [-0,003, +0,012] | 42 → 36 |
+| UNI seed 1 | +0,010 [+0,004, +0,018] | +0,023 [+0,008, +0,038] | +0,007 [+0,000, +0,017] | 48 → 34 |
+| UNI seed 2 | +0,014 [+0,007, +0,024] | +0,012 [-0,003, +0,027] | +0,016 [+0,006, +0,027] | 41 → 30 |
+| CONCH seed 2 (ikincil) | +0,002 [-0,002, +0,006] | +0,006 [-0,001, +0,014] | -0,002 [-0,012, +0,008] | 49 → 44 |
+
+- KARAR a: 2/3 UNI koşusunda alt sınır > 0 → geometri sayımın üstüne katkı yapıyor; yenilik iddiası "geometri".
+- Etki küçük: sayım tek başına A3'ün mikro-makro AUC kazancının %84–92'sini sağlıyor; geometri buna +0,006 …
+  +0,014 ekliyor ve karışmayı 6–14 slayt daha azaltıyor. Oracle'da da aynı yön: A2 − A2c +0,009 / +0,011 / +0,012,
+  üçünde de anlamlı. CONCH'ta geometrinin katkısı yok.
+- Öngörü 1 tutmadı (1/3): geometrinin sayıma bir şey katmayacağını öngörmüştüm. Öngörü 2 tuttu (3/3, fark
+  < 0,02).
+
+b) Dikkat payı (çekirdek tümör yamalarına düşen softmax dikkati M; çekirdek yama sayısı medyanı mikro 23, makro 1227):
+
+| koşu | medyan M mikro | medyan M makro | oran M | oran n | ρ(M, n) mikro+makro | medyan M ITC |
+|---|---|---|---|---|---|---|
+| UNI seed 0 | 0,882 | 0,991 | 1,12 | 53,3 | 0,693 | 0,445 |
+| UNI seed 1 | 0,891 | 0,993 | 1,12 | 53,3 | 0,673 | 0,514 |
+| UNI seed 2 | 0,860 | 0,989 | 1,15 | 53,3 | 0,618 | 0,373 |
+| CONCH seed 2 | 0,930 | 0,996 | 1,07 | 53,3 | 0,582 | 0,238 |
+
+- Öngörü 3 tuttu (3/3). KARAR b: "softmax boyutu sıkıştırıyor" ölçümle yazılır: makroda mikroya göre 53 kat fazla
+  tümör yaması var, tümöre düşen dikkat payı yalnızca ~%12 fazla. Çanta temsili iki durumda da neredeyse
+  tamamen tümörden oluşuyor; boyut bilgisi normalizasyonda kayboluyor.
+
+c) Çapraz uydurma kırılımı (açıklayıcı): seed 0'daki desen (kayıp negatif ve ITC'de) tekrarlanmadı. Seed 1'de
+kayıp en çok mikroda (+0,132) ve ITC'de (+0,068), seed 2'de mikroda (+0,084; negatif F1 artıyor), CONCH'ta
+kayıp küçük (+0,007). Boyutun yalnızca mikro/makro kararına girmesi (P13 taslağı) bir tasarım tercihi olarak
+kalır; "kayıp N/ITC'de toplanıyor" gerekçesi yazılmaz.
+
+### P12 eki sonucu
+
+Hipotez (A3gxf − A3cxf Macro-F1 GA alt sınırı > 0, kalan üç koşunun en az ikisinde) tutmadı. Rapor ek
+karşılaştırmadan önceki kodla koştu (GA yok), ama nokta tahminleri belirleyici: UNI seed 1 0,618 − 0,618 =
+0,000, UNI seed 2 0,609 − 0,594 = +0,015, CONCH 0,626 − 0,628 = −0,002. İki koşuda fark ≤ 0, alt sınır 0'ı
+geçemez → en fazla 1/3. "Fiziksel birimli geometri modeller arasında taşınıyor" yazılmaz; seed 0'a özgü gözlem.
+
+### P13 dalı
+
+P11 tuttu, P12a evet, P12 eki hayır → `docs/p13_taslak.md` tablosuna göre E2E-G; E2E-S kıyas olarak her durumda
+koşulur. Taşınma testi T ana bulgu değil (isteğe bağlı).
