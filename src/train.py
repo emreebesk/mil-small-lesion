@@ -33,13 +33,22 @@ def set_seed(seed):
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); torch.cuda.manual_seed_all(seed)
 
 
+def forward(model, item, device):
+    """SizeMIL koordinat ister (needs_xy); diğer modeller yalnızca öznitelik."""
+    x = item[0].unsqueeze(0).to(device)
+    if getattr(model, "needs_xy", False):
+        return model(x, xy=item[3].to(device))
+    return model(x)
+
+
 @torch.no_grad()
 def predict(model, ds, device, collect_diag=False):
     model.eval()
     rows, diags = [], []
     for i in range(len(ds)):
-        x, y, slide = ds[i]
-        logits = model(x.unsqueeze(0).to(device))
+        item = ds[i]
+        x, y, slide = item[:3]
+        logits = forward(model, item, device)
         prob = torch.softmax(logits.float(), -1).squeeze(0).cpu().numpy()
         rows.append({"slide": slide, "label": y, **{f"p_{n}": p for n, p in zip(LABEL_NAMES, prob)}})
         if collect_diag and getattr(model, "last_diag", None):
@@ -53,7 +62,7 @@ def predict(model, ds, device, collect_diag=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["abmil", "wikg", "wikg_var"])
+    ap.add_argument("--model", required=True, choices=["abmil", "wikg", "wikg_var", "sizemil_s", "sizemil_g"])
     ap.add_argument("--split-csv", required=True)
     ap.add_argument("--feat-dir", required=True)
     ap.add_argument("--out", required=True)
@@ -76,6 +85,8 @@ def main():
                     help="WiKG okuma katmanı; yazarların son modeli 'mean' (GitHub issue #5)")
     ap.add_argument("--chunk", type=int, default=0, help="wikg_var: değerlendirmede komşu hesabını bu kadar satırlık parçalarla yap (bellek)")
     ap.add_argument("--class-weights", action="store_true", help="ters frekans sınıf ağırlıkları")
+    ap.add_argument("--coords", default="meta/patch_coords.npz", help="sizemil_*: yama koordinatları")
+    ap.add_argument("--aux-weight", type=float, default=1.0, help="sizemil_*: zayıf denetim kaybının ağırlığı (P13: 1)")
     ap.add_argument("--wandb", action="store_true")
     a = ap.parse_args()
 
@@ -83,9 +94,11 @@ def main():
     set_seed(a.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    tr = BagDataset(a.split_csv, "train", a.feat_dir, max_patches=a.max_patches, seed=a.seed, cache=a.cache_f16)
-    va = BagDataset(a.split_csv, "val", a.feat_dir, cache=a.cache_f16)
-    te = BagDataset(a.split_csv, "test", a.feat_dir, cache=a.cache_f16)
+    co = a.coords if a.model.startswith("sizemil") else None
+    tr = BagDataset(a.split_csv, "train", a.feat_dir, max_patches=a.max_patches, seed=a.seed, cache=a.cache_f16,
+                    coords=co)
+    va = BagDataset(a.split_csv, "val", a.feat_dir, cache=a.cache_f16, coords=co)
+    te = BagDataset(a.split_csv, "test", a.feat_dir, cache=a.cache_f16, coords=co)
     dim_in = tr[0][0].shape[1]
     print(f"train/val/test = {len(tr)}/{len(va)}/{len(te)} | dim_in={dim_in} | device={device}")
 
@@ -113,17 +126,22 @@ def main():
     ckpt = os.path.join(a.out, "best.pt")
     for ep in range(a.epochs):
         model.train()
-        t0, losses = time.time(), []
+        t0, losses, aux = time.time(), [], []
         for i in np.random.permutation(len(tr)):
-            x, y, _ = tr[i]
-            logits = model(x.unsqueeze(0).to(device))
+            item = tr[i]
+            y = item[1]
+            logits = forward(model, item, device)
             loss = F.cross_entropy(logits, torch.tensor([y], device=device), weight=weight)
+            if hasattr(model, "aux_loss"):
+                la = model.aux_loss(y)
+                aux.append(la.item())
+                loss = loss + a.aux_weight * la
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
             losses.append(loss.item())
         vm, vdf, _ = predict(model, va, device)
-        hist = {"epoch": ep, "train_loss": float(np.mean(losses)),
+        hist = {"epoch": ep, "train_loss": float(np.mean(losses)), "train_aux": float(np.mean(aux)) if aux else np.nan,
                 **{f"val_{k}": v for k, v in vm.items() if k != "confusion"}}
         if a.save_epoch_preds:
             tm, tdf, _ = predict(model, te, device)

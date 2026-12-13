@@ -14,4 +14,7 @@ def build_model(name: str, dim_in: int, n_classes: int = 4, topk: int = 6,
         return WiKGVariant(dim_in=dim_in, n_classes=n_classes, topk=topk,
                            mean_mix=mean_mix, fix_einsum=fix_einsum, ka_scale=ka_scale, self_gate=self_gate,
                            chunk=chunk, pool=pool)
+    if name in ("sizemil_s", "sizemil_g"):
+        from .size_mil import SizeMIL
+        return SizeMIL(dim_in, n_classes, variant="count" if name == "sizemil_s" else "geo")
     raise ValueError(f"Bilinmeyen model: {name}")

@@ -14,6 +14,14 @@ from torch.utils.data import Dataset
 FEATURE_KEYS = ("features", "feats", "feature", "x")
 NAME_MAP = "meta/name_convert.csv"  # özgün Camelyon16 adı -> Camelyon+ adı
 _CACHE: dict = {}  # --cache-f16: yol -> float16 tensör (süreç içinde, bölünmeler arasında paylaşılır)
+_COORDS: dict = {}  # npz yolu -> {slayt: [N, 2] uint16 koordinat}
+
+
+def load_coords(path: str) -> dict:
+    if path not in _COORDS:
+        z = np.load(path)
+        _COORDS[path] = {k: z[k] for k in z.files}
+    return _COORDS[path]
 
 
 def index_features(feat_dir: str) -> dict:
@@ -46,7 +54,7 @@ def load_features(path: str) -> torch.Tensor:
 
 class BagDataset(Dataset):
     def __init__(self, split_csv: str, split: str, feat_dir: str, max_patches: int | None = None, seed: int = 0,
-                 cache: bool = False):
+                 cache: bool = False, coords: str | None = None):
         df = pd.read_csv(split_csv)
         self.df = df[df["split"] == split].reset_index(drop=True)
         idx = index_features(feat_dir)
@@ -63,6 +71,8 @@ class BagDataset(Dataset):
         self.max_patches = max_patches
         self.rng = np.random.default_rng(seed)
         self.cache = cache
+        # coords verilirse __getitem__ dördüncü öğe olarak yama koordinatlarını (öznitelik sırasıyla) döndürür
+        self.xy = load_coords(coords) if coords else None
 
     def __len__(self):
         return len(self.df)
@@ -79,8 +89,16 @@ class BagDataset(Dataset):
             x = x.float()
         else:
             x = load_features(p)
+        slide = self.df.at[i, "slide"]
+        sel = None
         if self.max_patches and x.shape[0] > self.max_patches:
             # Bellek için rastgele alt örnekleme (sadece eğitimde kullan, deney günlüğüne yaz).
             sel = np.sort(self.rng.choice(x.shape[0], self.max_patches, replace=False))
             x = x[torch.from_numpy(sel)]
-        return x, int(self.df.at[i, "label"]), self.df.at[i, "slide"]
+        if self.xy is None:
+            return x, int(self.df.at[i, "label"]), slide
+        xy = self.xy[slide]
+        xy = xy[sel] if sel is not None else xy
+        if len(xy) != x.shape[0]:
+            raise ValueError(f"{slide}: öznitelik {x.shape[0]} yama, koordinat {len(xy)}")
+        return x, int(self.df.at[i, "label"]), slide, torch.from_numpy(xy.astype(np.float32))
