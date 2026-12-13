@@ -769,3 +769,53 @@ geçemez → en fazla 1/3. "Fiziksel birimli geometri modeller arasında taşın
 
 P11 tuttu, P12a evet, P12 eki hayır → `docs/p13_taslak.md` tablosuna göre E2E-G; E2E-S kıyas olarak her durumda
 koşulur. Taşınma testi T ana bulgu değil (isteğe bağlı).
+
+## P13 — Uçtan uca boyut dalı: E2E-G (geometri) ve E2E-S (sayım) (13 Aralık 2026, koşudan önce)
+
+Neden: P11 iki aşamalı boyut başlığının tekrarlandığını, P12 boyutun sayım ve (küçük ama tutarlı) geometriyle
+geri alınabildiğini gösterdi. Başlık eğitilmiş modelin üstüne sonradan ekleniyor ve sınıf kararı modeller arasında
+kırılgan (P11, çapraz uydurma). Soru: boyutu modelin içine almak aynı kazancı veriyor mu, geometri uçtan uca
+eğitimde de sayımın üstüne bir şey katıyor mu? Taslak: `docs/p13_taslak.md`; buradaki hâli bağlayıcıdır.
+
+Model (`src/models/size_mil.py`), UNI öznitelikleri, P9 eğitim protokolü (50 sabit epoch, AdamW 1e-4, wd 1e-5,
+eğitimde en çok 12.000 yama, 5 kat, epoch seçimi `auc` kuralı), seed 0, 1, 2:
+- ABMIL kolu değişmez (taban logit'ler ℓ).
+- Kanıt başı: e_i = σ(w·h_i + b), dikkatten ayrı.
+- Zayıf denetim kayıpları, ağırlık 1 (ayarlanmaz): tümörsüz eğitim slaytlarında bütün yamalar için BCE(e_i, 0);
+  tümörlü eğitim slaytlarında BCE(max_i e_i, 1).
+- Boyut öznitelikleri: E2E-S: log(1 + Σ e_i) / 5. E2E-G: buna ek olarak e_i yama koordinatlarıyla 2B ızgaraya konur
+  (bir hücre = bir yama, 0,124 mm), 3, 9, 17 hücrelik (≈ 0,37 / 1,1 / 2,1 mm) pencerelerde ortalama kanıtın en yüksek
+  değeri.
+- Koşullu bağlantı: δ = MLP(boyut öznitelikleri), son katmanı sıfırla başlar (model ABMIL olarak başlar);
+  mikro logit'i ℓ − δ/2, makro ℓ + δ/2; negatif ve ITC logit'leri değişmez.
+
+Kollar (aynı bölünmeler ve seed'ler): ABMIL (mevcut `p9uni_abmil_s{k}[_seed{s}]`), E2E-S, E2E-G; iki aşamalı A3
+(P10–P12) yalnızca açıklayıcı referans. AceMIL bu ön-kaydın dışında.
+
+Ölçüler (`src/p13_eval.py`; her seed için 5 katın test tahminleri birleşik, her model kendi `auc` epoch'unda):
+4 sınıflı Macro-F1, kat içi mikro-makro AUC, mikro↔makro karışma, kat içi ITC-negatif AUC (zarar kontrolü);
+E2E kollarında kanıt haritasından çap (e_i > 0,5 yamaların en büyük 8-komşu grubu, P10 ölçüsüyle) ile XML çapı
+arasında Spearman ρ. Belirsizlik: hasta kümeli bootstrap (CAMELYON17 hastasının slaytları birlikte, kat içinde
+örneklenir; 2000 tekrar) birincil; P10–P12'deki slayt düzeyi kat×sınıf tabakalı bootstrap ikincil olarak raporlanır.
+
+Koşu sırası: önce seed 0'ın iki dalı, sonra seed 1, sonra seed 2. Karar yalnızca üç seed bitince verilir. Seed 0'da
+bir hata (NaN, δ'nın hiç öğrenmemesi gibi kod kaynaklı) bulunursa düzeltilir, bütün koşular baştan yapılır ve
+değişiklik buraya yazılır; sonuca bakarak tasarım değiştirilmez.
+
+Öngörüler:
+1. E2E-G ABMIL'den iyi: Macro-F1 farkının GA alt sınırı > 0 ve mikro-makro AUC farkı > 0 (3 seed'in en az ikisinde).
+   Ama iki aşamalı A3'ten küçük: E2E-G − ABMIL Macro-F1 +0,03 … +0,05.
+2. E2E-G − E2E-S mikro-makro AUC farkı |Δ| < 0,02 ve GA'sı 0'ı kapsar (en az ikisinde): uçtan uca eğitimde
+   geometrinin sayıma katkısı ayırt edilemez.
+3. Zarar yok: E2E-G − ABMIL kat içi ITC-negatif AUC farkı > −0,02 (üçünde de).
+4. Kanıt çapı gerçek çapı izler: ρ ≥ 0,70 (annotasyonlu tümörlü test slaytları, üç seed'in ortalaması).
+
+Karar kuralı:
+- Yöntem çalışıyor: E2E-G − ABMIL Macro-F1 GA alt sınırı > 0 ve mikro-makro AUC farkı > 0, 3 seed'in en az ikisinde.
+  Aynı koşul E2E-S için ayrıca değerlendirilir.
+- Zarar: ITC-negatif AUC farkı ≤ −0,02 olan seed sayısı ikiyi bulursa yöntem "ITC'ye zararlı" diye raporlanır.
+- Geometri: E2E-G − E2E-S mikro-makro AUC GA alt sınırı > 0, 3 seed'in en az ikisinde → uçtan uca eğitimde de
+  geometri iddiası. Aksi halde geometri iddiası yalnızca iki aşamalı başlık için (P12) yazılır.
+- E2E-G Macro-F1, iki aşamalı A3'ün altında kalırsa (3 seed'in en az ikisinde) bildirinin yöntemi iki aşamalı
+  başlıktır; E2E denenmiş ve raporlanmış alternatif olur.
+- Yöntem çalışmıyorsa (iki dal da ABMIL'i geçemezse): bildiri teşhis + iki aşamalı başlık olarak yazılır.
