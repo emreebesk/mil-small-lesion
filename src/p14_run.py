@@ -5,7 +5,7 @@ Sıra (ucuz ve hızlı sonuç veren adımlar önce; biten adım atlanır, kesili
   2. P15: hasta düzeyinde pN, ABMIL / A1 / A3 (CPU, dakikalar)
   3. UNI öznitelikleri yoksa Drive'daki zip'ten açılır (~25 dk)
   4. P14: ABMIL-Σ seed 0, 5 bölünme (~1,5–2 sa); ardından ara değerlendirme (karar yok)
-  5. P16 (c): stage_gate --rule nll, UNI seed 0, 1, 2
+  5. P16 (c, d): stage_gate --rule nll ve --rule last, UNI seed 0, 1, 2
   6. P14: ABMIL-Σ seed 1 ve 2; ara değerlendirme
   7. Tam raporlar: p14_rapor.txt, p15_pn.txt (ABMIL-Σ ile), p16_rapor.txt
   8. (--diag) P13 kanıt yayılımı tanısı
@@ -48,7 +48,7 @@ def main():
     R, dry = a.results, a.dry_run
     py = sys.executable
     runs = " ".join(f'--run "{n}" "{R}/{d}"' for n, d in GATES)
-    nll = " ".join(f'--nll "UNI s{s}" "{R}/p16_nll_uni_s{s}"' for s in (0, 1, 2))
+    alt = " ".join(f'--alt {r} "UNI s{s}" "{R}/p16_{r}_uni_s{s}"' for r in ("nll", "last") for s in (0, 1, 2))
 
     # 1-2: CPU adımları
     sh(f'{py} -m src.robust {runs} --out "{R}/p16_ab.txt"', dry, check=False)
@@ -78,20 +78,21 @@ def main():
     if 0 in a.seeds:
         train_sig(0)
 
-    # 5: nll kapıları (alt süreç; önce eğitim önbelleği boşaltılır, kapı öznitelikleri kendisi okur)
+    # 5: nll ve last kapıları (alt süreç; önce eğitim önbelleği boşaltılır, kapı öznitelikleri kendisi okur)
     from . import dataset
     dataset._CACHE.clear()
     gc.collect()
-    for s in (0, 1, 2):
-        out = f"{R}/p16_nll_uni_s{s}"
-        if os.path.exists(f"{out}/slides.csv"):
-            say(f"[atlandı] nll kapısı seed {s}")
-            continue
-        miss = [k for k in range(5) if not os.path.exists(os.path.join(R, UNI_RUNS[s].format(k=k), "ckpt_nll.pt"))]
-        if miss:
-            say(f"nll kapısı seed {s}: ckpt_nll.pt eksik (bölünme {miss}), atlandı")
-            continue
-        sh(f'{py} -m src.stage_gate --feat-dir "{f_uni}" --runs "{R}/{UNI_RUNS[s]}" --rule nll --out "{out}"', dry, check=False)
+    for rule in ("nll", "last"):
+        for s in (0, 1, 2):
+            out = f"{R}/p16_{rule}_uni_s{s}"
+            if os.path.exists(f"{out}/slides.csv"):
+                say(f"[atlandı] {rule} kapısı seed {s}")
+                continue
+            miss = [k for k in range(5) if not os.path.exists(os.path.join(R, UNI_RUNS[s].format(k=k), f"ckpt_{rule}.pt"))]
+            if miss:
+                say(f"{rule} kapısı seed {s}: ckpt_{rule}.pt eksik (bölünme {miss}), atlandı")
+                continue
+            sh(f'{py} -m src.stage_gate --feat-dir "{f_uni}" --runs "{R}/{UNI_RUNS[s]}" --rule {rule} --out "{out}"', dry, check=False)
 
     # 6: ABMIL-Σ seed 1, 2
     for s in a.seeds:
@@ -101,7 +102,7 @@ def main():
     # 7: tam raporlar
     sh(f'{py} -m src.p14_eval --results "{R}" --out "{R}/p14_rapor.txt"', dry, check=False)
     sh(f'{py} -m src.pn_stage --results "{R}" --out "{R}/p15_pn.txt"', dry, check=False)
-    sh(f'{py} -m src.robust {runs} {nll} --out "{R}/p16_rapor.txt"', dry, check=False)
+    sh(f'{py} -m src.robust {runs} {alt} --out "{R}/p16_rapor.txt"', dry, check=False)
 
     # 8: isteğe bağlı tanı
     if a.diag:

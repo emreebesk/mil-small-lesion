@@ -2,13 +2,14 @@
 
 (a) A3 − A1 ve A3 − A0 (ham ABMIL), hasta kümeli bootstrap ile (P11'de slayt düzeyi tabakalı bootstrap kullanılmıştı).
 (b) Dikkatten çıkan çap ile XML çapı arasında sınıf içi Spearman ρ (yalnız mikro, yalnız makro; ITC bilgi amaçlı).
-(c) --nll verilirse: aynı karşılaştırma, taban ABMIL'in `nll` kuralıyla seçilen epoch'u üzerinde (stage_gate --rule nll).
+(c, d) --alt KURAL AD KLASÖR verilirse: aynı karşılaştırma, taban ABMIL başka kuralla seçildiğinde
+(stage_gate --rule nll: doğrulama kaybı; --rule last: son epoch, doğrulamaya hiç bakmadan).
 
 Girdi: stage_gate çıktı klasörleri (slides.csv). İkinci aşama stage_gate/size_ablation ile aynı.
 
 Kullanım (Colab, repo kökünden):
 python -m src.robust --run "UNI s0" "$R/p12_uni_s0" --run "UNI s1" "$R/p11_uni_s1" --run "UNI s2" "$R/p11_uni_s2" \
-  --run "CONCH s2" "$R/p11_conch_s2" --nll "UNI s0" "$R/p16_nll_uni_s0" ... --out "$R/p16_rapor.txt"
+  --run "CONCH s2" "$R/p11_conch_s2" --alt nll "UNI s0" "$R/p16_nll_uni_s0" ... --out "$R/p16_rapor.txt"
 """
 import argparse
 import os
@@ -86,7 +87,7 @@ def fmt(c):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", nargs=2, action="append", required=True, metavar=("AD", "KLASÖR"))
-    ap.add_argument("--nll", nargs=2, action="append", default=[], metavar=("AD", "KLASÖR"))
+    ap.add_argument("--alt", nargs=3, action="append", default=[], metavar=("KURAL", "AD", "KLASÖR"))
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
@@ -129,10 +130,12 @@ def main():
         L.append(f"  Öngörü (makro içi ρ ≥ 0,40; mikro içi ρ makro içinden düşük): "
                  f"{'tuttu' if np.mean(mac) >= 0.40 and np.mean(mic) < np.mean(mac) else 'tutmadı'}")
 
-    if a.nll:
-        L += ["", "(c) Taban ABMIL `nll` kuralıyla seçildiğinde (stage_gate --rule nll)"]
+    for rule in dict.fromkeys(r for r, _, _ in a.alt):
+        tag = {"nll": "(c)", "last": "(d)"}.get(rule, "(+)")
+        what = {"nll": "doğrulama kaybı en düşük epoch", "last": "son epoch, doğrulamaya bakılmadan"}.get(rule, rule)
+        L += ["", f"{tag} Taban ABMIL `{rule}` kuralıyla seçildiğinde ({what}; stage_gate --rule {rule})"]
         ok_c, gain = [], []
-        for name, d in a.nll:
+        for _, name, d in [x for x in a.alt if x[0] == rule]:
             if not os.path.exists(os.path.join(d, "slides.csv")):
                 L.append(f"  {name}: {d}/slides.csv yok, atlandı")
                 continue
@@ -146,9 +149,9 @@ def main():
             if ci[("A3", "A1")]["f1"][1] > 0 and ci[("A3", "A1")]["mm"][0] >= 0.04:
                 ok_c.append(name)
         if gain:
-            L.append(f"  Karar (c): Macro-F1 alt sınırı > 0 ve mi-ma AUC kazancı ≥ +0,04 olan koşu {len(ok_c)}/{len(gain)} -> "
-                     + ("kazanç epoch kuralına bağlı değil (öngörü tuttu)" if len(ok_c) >= 2 else
-                        "kazanç epoch kuralına bağlı; ana sonuç iki kuralla birlikte raporlanır"))
+            L.append(f"  Karar {tag}: Macro-F1 alt sınırı > 0 ve mi-ma AUC kazancı ≥ +0,04 olan koşu {len(ok_c)}/{len(gain)} -> "
+                     + ("kazanç bu epoch seçimine bağlı değil (öngörü tuttu)" if len(ok_c) >= 2 else
+                        "kazanç epoch seçimine bağlı; ana sonuç kurallarla birlikte raporlanır"))
     txt = "\n".join(L)
     print(txt)
     if a.out:
