@@ -22,8 +22,11 @@ dikkat skorlarından milimetre cinsinden geri alan ilk çalışma (bulabildiğim
    boyut dalına düzeltecek hata kalmıyor (P13). İki aşamalı tasarımın gerekçesi bu.
 
 **İddia ETMEDİKLERİMİZ (bilinen ya da küçük):**
-- Ortalama alan toplayıcının küme büyüklüğünü kaybetmesi genel olarak biliniyor (GIN). Biz bunu keşfetmiyoruz; klinik bir
-  görevde darboğaz olduğunu ölçüyoruz.
+- Ortalama alan toplayıcının küme büyüklüğünü kaybetmesi genel olarak biliniyor (GIN). **Softmax dikkatin sayım bilgisini
+  sildiği de açıkça gösterilmiş:** görsel soru yanıtlamada (Zhang, Hare, Prügel-Bennett, ICLR 2018) ve Transformer'larda
+  (arXiv 2310.08661). Zhang ve ark. 2018 çözüm olarak sayımı dikkat haritasının kendisinden çıkarıyor; bizim yaklaşımımızın
+  kavramsal öncülü bu. Biz bunu keşfetmiyoruz; tüm slayt MIL'inde, sınıfın boyutla tanımlandığı bir klinik görevde darboğaz
+  olduğunu ölçüyor ve sayımın ötesinde mm cinsinden geometriye taşıyoruz.
 - Dikkatin birkaç yamada yoğunlaşması biliniyor (ACMIL). Bizim katkımız, yoğunlaşmanın boyutu silmesi.
 - Ham (softmax öncesi) skorların torbalar arası karşılaştırılabilir olması AttriMIL'de var. Biz bunu boyut ölçümü için
   kullanıyoruz.
@@ -55,6 +58,9 @@ sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
 
 | Kaynak | Ne yapıyor | Bizden farkı | Durum |
 |---|---|---|---|
+| **Learning to Count Objects in Natural Images for VQA** — Zhang, Hare, Prügel-Bennett, ICLR 2018, arXiv 1802.05766 | Softmax ile normalize edilmiş yumuşak dikkatin sayımı engellediğini gösteriyor; sayım özelliklerini dikkat haritasının kendisinden çıkaran türevlenebilir bir bileşen öneriyor. Zhang'ın tezinde (arXiv 2103.04957): ağırlıklar toplamı 1'e normalize edilince ağırlıklı toplam iki görüntüde aynı çıkıyor ve sayım bilgisi tamamen kayboluyor | **En yakın kavramsal öncül.** Doğal görüntülerde nesne sayımı; patoloji, fiziksel boyut, evreleme yok. Bildiride mutlaka atıf | Doğrulandı (arama özeti) |
+| **Counting and Algorithmic Generalization with Transformers** — arXiv 2310.08661 | Katman normalizasyonu ve softmax'ı, standart Transformer'ın sayımı genellenebilir biçimde öğrenememesinin iki ana nedeni olarak gösteriyor; softmax'la ağırlıklar 1/d oluyor | Genel teori ve oyuncak görevler; atıf | Doğrulandı (arama özeti) |
+| **Limitations of Normalization in Attention Mechanism** — Mudarisov ve ark., arXiv 2508.17821 | Softmax ve uzunluktan bağımsız her normalizasyonun içsel bir kapasite sınırı olduğu; seçilen token sayısı arttıkça ayırt etme gücünün düştüğü | Genel teori; isteğe bağlı atıf | Doğrulandı (arama özeti) |
 | **GIN** — Xu ve ark., ICLR 2019 | Ortalama ve maksimum toplayıcılar eleman sayısı farklı kümeleri ayırt edemez; toplam edebilir | Genel ilke; patoloji ya da boyut yok. Bizim teşhisimizin teorik dayanağı | Bilinen; atıf ayrıntısı yazımda kontrol |
 | **ACMIL** — Zhang ve ark., ECCV 2024, arXiv 2311.07125 | Dikkatin birkaç yamada yoğunlaştığını gösteriyor (Top-K birikimli dikkat; ikinci ele göre Camelyon16'da en yüksek 10 yamanın toplamı 0,87); bunu aşırı öğrenmeye bağlıyor, dikkati yaymaya çalışıyor | Boyuta ya da sayıma bağlamıyor; ikinci ele göre küçük tümörlerde dikkati yaymanın yerelleştirmeyi bozduğunu kısıt olarak yazıyorlar | Kavram doğrulandı; rakamlar ikinci el |
 | **AttriMIL** — Cai ve ark., Medical Image Analysis 2025, DOI 10.1016/j.media.2025.103631, arXiv 2404.00351 | Softmax öncesi skor u_i'yi kullanıyor; gerekçe: örnek sayısının etkisini kaldırıp torbalar arası karşılaştırma. Torba tahmini yine normalize. Veri: Camelyon16 (ikili), TCGA-NSCLC, UniToPatho | Ham skor kullanımının öncülü (yöntem bölümünde atıf). Boyut, sayım, evreleme yok | Doğrulandı (PDF) |
@@ -96,7 +102,9 @@ sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
 ## 3. İlgili çalışmalar paragrafı (taslak, Türkçe)
 
 Dikkat tabanlı MIL'de (ABMIL) slayt temsili, softmax ile normalize edilmiş ağırlıklarla alınan bir ortalamadır. Ortalama
-alan toplayıcıların küme büyüklüğünü taşıyamadığı genel olarak bilinmektedir [GIN]. Patolojide dikkatin birkaç yamada
+alan toplayıcıların küme büyüklüğünü taşıyamadığı [GIN] ve softmax ile normalize edilen dikkatin sayım bilgisini sildiği
+[Zhang 2018; Transformer sayımı] bilinmektedir; görsel soru yanıtlamada sayım, dikkat haritasının kendisinden
+çıkarılarak geri kazanılmıştır [Zhang 2018]. Patolojide dikkatin birkaç yamada
 yoğunlaştığı gösterilmiş ve aşırı öğrenme açısından ele alınmıştır [ACMIL]; softmax öncesi skorların torbalar arasında
 karşılaştırılabilirliği örnek düzeyinde atıf için kullanılmıştır [AttriMIL]. Küçük tümörlerin MIL'de kaybolması ikili
 tespit için [CASiiMIL], uzamsal tümör oranı ise yama ya da yüzde düzeyinde [SMMILe, D'Amato] çalışılmıştır. Negatif, ITC,
@@ -114,3 +122,4 @@ olmadan, ham dikkat skorlarından milimetre cinsinden geri alır.
 - ACMIL: Top-10 rakamları ve küçük tümör kısıtı PDF'ten.
 - IEEE yapay zekâ politikası: IEEE'nin kendi sayfasından.
 - GIN: ilgili teorem/önerme numarası.
+- Zhang ve ark. 2018: sayım bileşeninin dikkat haritasından nasıl çalıştığı (bizim eşik + bağlı bileşen yaklaşımımızla farkı).
