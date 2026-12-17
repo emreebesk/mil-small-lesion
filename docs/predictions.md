@@ -960,3 +960,39 @@ kazancın belirli bir checkpoint seçimine bağlı olup olmadığı.) Öngörü:
 mi-ma AUC kazancı ≥ +0,04 (son epoch'ta ABMIL'in mi-ma AUC'si 0,865, `auc` kuralından düşük; kazancın küçülmesini
 beklemiyorum). Kural: tutmazsa kazancın epoch seçimine bağlı olduğu yazılır, ana sonuç kurallarla birlikte raporlanır.
 Sınıf içi ρ eşikleri (b) değişmedi.
+
+## P16 (a, b) sonucu (17 Aralık 2026; `results/p16_ab.txt`)
+
+**(a) Hasta kümeli bootstrap, A3 − A1** (Macro-F1 [%95 GA] / mi-ma AUC):
+UNI s0 +0,066 [+0,047, +0,088] / +0,078; UNI s1 +0,062 [+0,042, +0,084] / +0,086; UNI s2 +0,061 [+0,039, +0,083] / +0,089;
+CONCH s2 +0,037 [+0,017, +0,057] / +0,059. **4/4 → öngörü tuttu**; hasta kümeli aralıklar bildiride birincil (slayt
+düzeyi aralıklarla neredeyse aynı). Ham ABMIL'e göre (A3 − A0) de 4/4 anlamlı: +0,072, +0,052, +0,069, +0,050.
+
+**(b) Sınıf içi Spearman ρ, dikkat çapı ile XML çapı** [slayt bootstrap %95 GA]:
+
+| | ITC (n=47) | mikro (n=165) | makro (n=248) |
+|---|---|---|---|
+| UNI s0 | +0,54 [+0,29, +0,75] | +0,54 [+0,39, +0,67] | +0,78 [+0,70, +0,85] |
+| UNI s1 | +0,54 | +0,50 | +0,79 |
+| UNI s2 | +0,56 | +0,52 | +0,81 |
+| CONCH s2 | +0,34 | +0,57 | +0,78 |
+| oracle (UNI) | +0,58 | +0,57 | +0,91 |
+
+UNI ortalaması makro içi +0,794, mikro içi +0,521. **Öngörü tuttu** (makro ≥ 0,40, mikro daha düşük). Karar: "çap sınıf
+içinde de boyutu izliyor" yazılabilir. Mikro ve ITC içinde dikkat çapı piksel etiketli üst sınıra çok yakın.
+
+## P15 sonucu (17 Aralık 2026; `results/p15_pn_ara.txt`; ABMIL-Σ olmadan, karar bunda verilir)
+
+170 hasta (pN0 49, pN0(i+) 16, pN1mi 35, pN1 49, pN2 21).
+
+| seed | QWK ABMIL / A1 / A3 | pN1mi↔pN1 karışma ABMIL / A1 / A3 | A3 − ABMIL karışma [%95 GA] |
+|---|---|---|---|
+| 0 | 0,892 / 0,868 / 0,903 | 16 / 19 / 6 | −10 [−18, −3] |
+| 1 | 0,898 / 0,870 / 0,884 | 16 / 13 / 9 | −7 [−14, −1] |
+| 2 | 0,874 / 0,869 / 0,887 | 15 / 15 / 8 | −7 [−14, +0] |
+
+**Öngörü 1 tuttu** (≥ %30 azalma 3/3) → bildiride hasta düzeyi klinik karşılık paragrafı. **Öngörü 2 tuttu** (QWK
+ortalama farkı +0,003; anlamlı değil 0/3). Yalnız eşik ayarı (A1) pN1mi↔pN1 karışmasını azaltmıyor; azalma boyuttan geliyor.
+
+Sonradan gözlem (karar değiştirmez): A3'te gerçek pN0 hastaların yarıya yakını pN0(i+) tahmin ediliyor (seed 0'da 25/49);
+yanlış ITC çağrıları. Klinikte pN0 ile pN0(i+) arasında tedavi farkı küçük, ama bildiride sınırlılık olarak anılmalı.
