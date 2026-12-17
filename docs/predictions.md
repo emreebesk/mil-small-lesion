@@ -889,3 +889,64 @@ açıklama olarak yazılır.
 Yan gözlem: ABMIL'in mikro-makro AUC'si `nll` kuralında 0,891, `auc` kuralında 0,876. A3 − A1 kazancı `auc` ckpt'leri
 üzerinde ölçüldü. Sağlamlık için `stage_gate --rule nll` ile tekrarlanmalı (UNI açılan bir sonraki Colab oturumuna,
 kanıt yayılımı tanısıyla birlikte).
+
+## P14 — Sayımı koruyan taban: softmax'ı kaldırmak boyut körlüğünü düzeltir mi? (17 Aralık 2026, koşudan önce)
+
+**Neden.** Kazancın %84–92'si sayımdan geliyor (P12a). Hakem "toplamı koruyan bir MIL'le kıyasladın mı?" diye
+sorar. Not: Additive MIL (Javed ve ark., NeurIPS 2022) bu taban değil; dikkat ağırlıkları yine softmax ile
+normalize ediliyor (makale kontrol edildi). Slaytlardaki "Additive MIL, toplam havuzlama" ifadesi bildiride
+kullanılmayacak.
+
+**Model (ABMIL-Σ, `abmil_sig`).** ABMIL ile aynı katmanlar ve ham skor s_i. Tek fark toplama: ağırlık σ(s_i),
+slayt temsili z = Σ σ(s_i) h_i / 1000 (sabit ölçek; torba başına normalizasyon yok). Dikkat çıkışının yanlılığı −4
+ile başlar. Protokol P9 ile aynı (bölünmeler, 50 epoch, `auc` kuralı, eğitimde en çok 12.000 yama). 3 seed (0, 1, 2).
+Not: eğitimde 12.000 yamalık alt örnekleme, büyük slaytlarda eğitimdeki toplamı testtekinden küçük tutar.
+
+**Karşılaştırma.** ABMIL (softmax), ABMIL-Σ, iki aşamalı A3. Hasta kümeli bootstrap (birincil), seed başına.
+
+**Öngörüler (olasılıklar kaba).**
+1. ABMIL-Σ − ABMIL mikro-makro AUC alt sınırı > 0, 3 seed'in en az 2'sinde (%55).
+2. A3 − ABMIL-Σ Macro-F1 alt sınırı > 0, en az 2'sinde (%70).
+3. ABMIL-Σ ITC'de kötü: ITC AUC farkı ≤ −0,02, en az 2'sinde (%50; tek yamanın katkısı binlerce normal yamanın
+   toplamında kaybolabilir).
+
+**Karar kuralları.**
+- a) ABMIL-Σ − ABMIL mi-ma AUC alt sınırı > 0 ve mikro↔makro karışması azalıyor, en az 2/3 → bildiride "softmax
+  nedensel" (müdahale kanıtı). Değilse → "toplamı korumak tek başına yetmiyor; boyut dikkatten açıkça ölçülünce geri
+  geliyor".
+- b) A3 − ABMIL-Σ Macro-F1 alt sınırı > 0, en az 2/3 → A3 bildirinin yöntemi, ABMIL-Σ taban. Üst sınır < 0, en az
+  2/3 → ana katkı teşhis + nedensellik; A3 "yeniden eğitimsiz, mm çıktılı alternatif". Arada → eşdeğer; A3'ün farkı
+  yeniden eğitimsiz olması ve mm çıktısı.
+- Seed 0 tek başına karar vermez (ara sonuç).
+
+## P15 — Hasta düzeyinde pN (17 Aralık 2026, koşudan önce)
+
+**Neden.** Mikro↔makro hatası klinikte pN1mi ile pN1 karışmasına dönüşür. Eğitim gerektirmez.
+
+**Kurulum (`src/pn_stage.py`).** CAMELYON17 hastaları, yalnızca 5 nodu da veride olanlar (170). Gerçek pN,
+Camelyon+ slayt etiketlerinden CAMELYON17 kurallarıyla (pN0, pN0(i+), pN1mi, pN1, pN2; pozitif nod = mikro ya da
+makro); resmi pN etiketleri kullanılmıyor. Tahmini pN aynı kurallarla slayt tahminlerinden. Kollar: ABMIL, A1, A3,
+(tamamsa) ABMIL-Σ. Ölçüler: kuadratik kappa, doğruluk, pN1mi↔pN1 karışma. Hasta bootstrap'ı.
+
+**Öngörüler.**
+1. pN1mi↔pN1 karışması A3'te ABMIL'e göre en az %30 az, 3 seed'in en az 2'sinde.
+2. QWK artışı küçük: ortalama A3 − ABMIL < +0,03 (slayt düzeyinde de QWK neredeyse oynamamıştı: 0,895 → 0,905).
+
+**Karar.** Öngörü 1 tutarsa bildiride hasta düzeyi klinik karşılık paragrafı; tutmazsa pN yalnızca sınırlılıklarda.
+
+## P16 — Sağlamlık kontrolleri (17 Aralık 2026, koşudan önce)
+
+**(a) Hasta kümeli bootstrap ile A3 − A1** (UNI s0, s1, s2, CONCH s2). Öngörü: dördünde de Macro-F1 alt sınırı > 0
+kalır. Kural: tutmayan olursa bildiride hasta kümeli aralıklar ve "x/4" yazılır.
+
+**(b) Sınıf içi çap ρ** (dikkat çapı ile XML çapı; yalnız mikro, yalnız makro; ITC bilgi amaçlı). Öngörü: UNI
+ortalamasında makro içi ρ ≥ 0,40, mikro içi ρ bundan düşük (mikro lezyon 1–16 yama, çözünürlük sınırlı). Kural:
+makro içi ρ < 0,30 → bildiride "çap sınıfı izliyor, sınıf içi boyutu zayıf izliyor"; "çap gerçek boyutu izliyor"
+iddiası yalnızca sınıflar arası kalır.
+
+**(c) Başka epoch kuralı** (`stage_gate --rule nll`, UNI seed 0, 1, 2; ABMIL'in mi-ma AUC'si bu kuralda 0,891). Öngörü:
+A3 − A1 kazancı küçülür ama en az 2/3'te Macro-F1 alt sınırı > 0 ve mi-ma AUC kazancı ≥ +0,04. Kural: tutmazsa
+kazancın epoch kuralına bağlı olduğu yazılır, ana sonuç iki kuralla birlikte raporlanır.
+
+**Ertelenenler.** ITC sınaması (yalnız yardımcı kayıplı ABMIL) bildiri dışına, teze bırakıldı. Kanıt yayılımı
+tanısı isteğe bağlı (`--diag`).
