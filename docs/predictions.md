@@ -950,3 +950,13 @@ kazancın epoch kuralına bağlı olduğu yazılır, ana sonuç iki kuralla birl
 
 **Ertelenenler.** ITC sınaması (yalnız yardımcı kayıplı ABMIL) bildiri dışına, teze bırakıldı. Kanıt yayılımı
 tanısı isteğe bağlı (`--diag`).
+
+### P16 eki (17 Aralık 2026, 10:30; koşudan önce, P14–P16 sonuçlarından hiçbiri görülmedi)
+
+**(d) Doğrulamaya hiç bakmadan seçilen taban** (`stage_gate --rule last`, UNI seed 0, 1, 2; son epoch). Neden: `nll`
+kuralı da doğrulama kümesine bakıyor; "doğrulama kümesi hem epoch seçiminde hem ikinci aşamada kullanıldı" itirazına
+karşı temiz kontrol son epoch. (Test kümesi hiçbir adımda kullanılmadığı için iyimser yanlılık söz konusu değil; soru,
+kazancın belirli bir checkpoint seçimine bağlı olup olmadığı.) Öngörü: en az 2/3'te A3 − A1 Macro-F1 alt sınırı > 0 ve
+mi-ma AUC kazancı ≥ +0,04 (son epoch'ta ABMIL'in mi-ma AUC'si 0,865, `auc` kuralından düşük; kazancın küçülmesini
+beklemiyorum). Kural: tutmazsa kazancın epoch seçimine bağlı olduğu yazılır, ana sonuç kurallarla birlikte raporlanır.
+Sınıf içi ρ eşikleri (b) değişmedi.
