@@ -1,4 +1,4 @@
-from .abmil import ABMIL
+from .abmil import ABMIL, ABMILSum
 
 
 def build_model(name: str, dim_in: int, n_classes: int = 4, topk: int = 6,
@@ -6,6 +6,8 @@ def build_model(name: str, dim_in: int, n_classes: int = 4, topk: int = 6,
                 chunk: int = 0, pool: str = "attn"):
     if name == "abmil":
         return ABMIL(dim_in, n_classes)
+    if name == "abmil_sig":
+        return ABMILSum(dim_in, n_classes)
     if name == "wikg":
         from .wikg_official import WiKG
         return WiKG(dim_in=dim_in, n_classes=n_classes, topk=topk, pool=pool)

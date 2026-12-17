@@ -62,7 +62,7 @@ def predict(model, ds, device, collect_diag=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["abmil", "wikg", "wikg_var", "sizemil_s", "sizemil_g"])
+    ap.add_argument("--model", required=True, choices=["abmil", "abmil_sig", "wikg", "wikg_var", "sizemil_s", "sizemil_g"])
     ap.add_argument("--split-csv", required=True)
     ap.add_argument("--feat-dir", required=True)
     ap.add_argument("--out", required=True)
