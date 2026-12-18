@@ -24,7 +24,10 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
-from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+from matplotlib.cm import ScalarMappable  # noqa: E402
+from matplotlib.colors import Normalize  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator, NullFormatter  # noqa: E402
 from scipy import ndimage  # noqa: E402
 from scipy.stats import spearmanr  # noqa: E402
 
@@ -45,6 +48,7 @@ BLUES = LinearSegmentedColormap.from_list("blues", ["#f3f8fe", "#cce3fd", "#84b9
 WMAP = LinearSegmentedColormap.from_list("wmap", [TISSUE, "#b6d5f8", "#6aabf1", "#2370cd", "#0e3d7e"])
 MM = STEP * UNIT * MPP / 1000  # bir yama adımı, mm (≈0,124)
 W1, W2 = 3.5, 7.16  # IEEE tek / çift sütun genişliği (inç)
+ZERO = 0.05  # log eksende "çap 0" satırının konumu
 CLS_TR = ["Negatif", "ITC", "Mikro", "Makro"]
 
 
@@ -140,14 +144,14 @@ def fig_dilemma(W, out):
                 va="bottom", fontsize=6.5, color=INK, linespacing=1.1,
                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.5))
         panel_tag(ax, f"({tag})")
-    axs[0].legend(loc="center left", bbox_to_anchor=(0.0, 0.42), frameon=False, handletextpad=0.1, borderaxespad=0.2,
-                  markerscale=1.4)
+    axs[2].legend(loc="upper left", frameon=False, handletextpad=0.1, borderaxespad=0.3, markerscale=1.4,
+                  labelspacing=0.3)
 
     ax = axs[3]
     for lab, (nm, gc, mk) in CLS.items():
         t = T[T.label == lab]
-        ax.scatter(t.largest_focus_mm, t.attn_diam.clip(lower=0.05), s=7, marker=mk, facecolor=gc, edgecolor="white",
-                   linewidth=0.3, alpha=0.85, zorder=3)
+        ax.scatter(t.largest_focus_mm, t.attn_diam.where(t.attn_diam > 0, ZERO), s=7, marker=mk, facecolor=gc,
+                   edgecolor="white", linewidth=0.3, alpha=0.85, zorder=3)
     lim = (0.04, 40)
     ax.plot(lim, lim, ls=(0, (3, 2)), color=INK2, lw=0.7, zorder=2)
     for v in (0.2, 2.0):
@@ -161,6 +165,8 @@ def fig_dilemma(W, out):
         a_.set_major_locator(LogLocator(base=10, numticks=5))
         a_.set_major_formatter(FuncFormatter(lambda v, _: tr(v, 1) if v < 1 else f"{v:.0f}"))
         a_.set_minor_formatter(NullFormatter())
+    ax.set_yticks([ZERO, 0.1, 1, 10], ["0", "0,1", "1", "10"])
+    ax.axhline(0.075, color=INK2, lw=0.5, ls=(0, (1, 1.5)))  # eksen kırığı: altındaki satır τ1 üstü yaması olmayanlar
     ax.set_xlabel("Patolog çapı (mm)")
     ax.set_ylabel("Dikkatten çap (mm)")
     ax.set_title("A3: dikkatten çap", color=INK, pad=3)
@@ -323,6 +329,18 @@ def fig_maps(W, out):
             axs[0, j].set_title(c, color=INK, pad=4, fontsize=7)
             if arm:
                 arm_bar(axs[0, j], ARM[arm])
+        fig.canvas.draw()
+        b1, b2, b3 = axs[-1, 1].get_position(), axs[-1, 2].get_position(), axs[-1, 3].get_position()
+        cax = fig.add_axes([b1.x0 + 0.01, b1.y0 - 0.045, b2.x1 - b1.x0 - 0.02, 0.012])
+        cb = fig.colorbar(ScalarMappable(Normalize(0, 1), WMAP), cax=cax, orientation="horizontal")
+        cb.outline.set_linewidth(0.4)
+        cb.set_ticks([0, 0.5, 1], labels=["0", "0,5", "1"])
+        cb.ax.tick_params(labelsize=6, length=2, pad=1)
+        cb.set_label("ağırlık (ABMIL: en büyüğe oranla)", fontsize=6, labelpad=1)
+        lax = fig.add_axes([b3.x0, b3.y0 - 0.075, b3.width, 0.05])
+        lax.axis("off")
+        lax.legend(handles=[Patch(fc="#7fdcc8", label="> τ₁"), Patch(fc="#00785f", label="> τ₂")], loc="center",
+                   ncol=2, frameon=False, fontsize=6, handlelength=1, handletextpad=0.3, columnspacing=0.8)
         save(fig, out, name)
 
     want = ["ABMIL 3 dedi, A3 düzeltti", "ABMIL 2 dedi, A3 düzeltti", "ABMIL-Σ tümörsüz dedi, A3 mikro dedi"]
@@ -457,6 +475,7 @@ def fig_robust(W, out, n_boot):
             ax.plot(d, y, "o", ms=3.2, color=ARM["A3"], mec="white", mew=0.4)
         ax.axvline(0, color=INK2, lw=0.6)
         ax.set_xlabel(lab)
+        ax.xaxis.set_major_locator(MultipleLocator(0.02 if k == 2 else 0.05))
         ax.xaxis.set_major_formatter(comma_fmt(2))
         ax.grid(axis="y", visible=False)
     for ax in axs:

@@ -1050,3 +1050,18 @@ maskeli bütün tümörlü test slaytlarında (UNI seed 0) ABMIL-Σ'nın sigmoid
 τ₁ üstü yama sayısı, P12b'deki softmax payının yanına konur (sekil_ikilem b, c). Bunlar önceden kayıtlı değildir; bildiride
 "sonradan, betimleyici" olarak verilir ve hiçbir hipotez testi bunlara dayanmaz. Harita slaytları elle değil fig_export'taki
 kuralla seçilir. Colab kontrolü: 17 harita slaytının 17'sinde yeniden hesaplanan sayım ve çap slides.csv ile birebir aynı.
+
+### Şekil verisi sonuçları (18 Aralık 2026, sonradan, betimleyici)
+
+- Ana tablo `preds.csv`'den yeniden hesaplandı; P14 ve P15 raporlarıyla birebir aynı (Macro-F1 0,633 / 0,547 / 0,697;
+  pN QWK 0,888 / 0,802 / 0,891; pN1mi↔pN1 15,7 / 6,7 / 7,7). Sağlamlık aralıkları P16 raporuyla aynı.
+- Tümöre düşen pay, medyan (UNI seed 0, maskeli tümörlü test slaytları; ITC 33, mikro 163, makro 248):
+  softmax ITC 0,445 / mikro 0,882 / makro 0,991 (makro/mikro 1,12×); ABMIL-Σ sigmoid toplamında ITC 0,0008 /
+  mikro 0,009 / makro 0,31 (34×); A3 τ₁ üstü yama sayısı ITC 9 / mikro 24 / makro 824 (33×; tümör yaması oranı 53×).
+  Yorum: toplamda küçük lezyonun katkısı binlerce normal yamanın arasında %1'in altında kalıyor; ITC çöküşünün ölçülmüş
+  karşılığı bu.
+- pN0→pN0(i+) yanlış çağrıları: tümörsüz slayta ITC deme oranı ABMIL 0,013–0,016, A1 0,129–0,135, A3 0,124–0,133,
+  ABMIL-Σ 0,029–0,041. 49 pN0 hastadan pN0(i+) denen: ABMIL 6 / 2 / 4, A1 25 / 30 / 28, A3 25 / 29 / 27.
+  A1 ile A3 aynı → kaynak boyut öznitelikleri değil, ikinci aşamanın sınıf dengeli ağırlığı (54 ITC slaytı). A3'ün
+  pN1mi↔pN1 kazancı A1'e göre de geçerli (A1 19 / 13 / 15 → A3 6 / 9 / 8), yani boyutun etkisi aynı ITC eğilimi altında
+  ölçülüyor. Dengesiz ağırlıkla yeniden uydurma denenmedi; denenirse sonradan ve ayrı raporlanır.

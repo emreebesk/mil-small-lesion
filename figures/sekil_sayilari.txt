@@ -1,0 +1,8 @@
+n_core         mikro medyan         23  makro medyan       1227  oran    53.35  ρ(n_core) 1.000
+softmax_core   mikro medyan     0.8816  makro medyan     0.9907  oran     1.12  ρ(n_core) 0.730
+sig_share      mikro medyan   0.008965  makro medyan     0.3065  oran    34.18  ρ(n_core) 0.971
+n1p            mikro medyan         25  makro medyan        825  oran    33.00  ρ(n_core) 0.851
+ITC    n= 33  medyan çekirdek       2  softmax payı 0.445  sigmoid payı 7.67e-04  τ1 üstü 9
+Mikro  n=163  medyan çekirdek      23  softmax payı 0.882  sigmoid payı 8.97e-03  τ1 üstü 24
+Makro  n=248  medyan çekirdek    1227  softmax payı 0.991  sigmoid payı 3.06e-01  τ1 üstü 824
+(d) dikkatten çap ↔ patolog çapı ρ 0.838 (n=460)
