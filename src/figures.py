@@ -176,6 +176,10 @@ def fig_dilemma(W, out):
         mi, ma = m[m.label == 2][col].median(), m[m.label == 3][col].median()
         rows.append(f"{col:14s} mikro medyan {mi:10.4g}  makro medyan {ma:10.4g}  oran {ma / mi:8.2f}  "
                     f"ρ(n_core) {spearmanr(m.n_core, m[col]).statistic:.3f}")
+    for lab, (nm, _, _) in CLS.items():
+        t = m[m.label == lab]
+        rows.append(f"{nm:6s} n={len(t):3d}  medyan çekirdek {t.n_core.median():7.0f}  softmax payı {t.softmax_core.median():.3f}  "
+                    f"sigmoid payı {t.sig_share.median():.2e}  τ1 üstü {t.raw_n1.median():.0f}")
     rows.append(f"(d) dikkatten çap ↔ patolog çapı ρ {rho:.3f} (n={len(T)})")
     return rows
 
@@ -382,6 +386,27 @@ def table(W, out):
     return {a: np.mean(cms[a], axis=0) for a in arms}
 
 
+def fp_itc(W, out):
+    """Sonradan: tümörsüz slaytlara ITC deme oranı ve gerçek pN0 hastalarda pN0(i+) tahmini; A1 ile kıyas, nedeni ayırmak için
+    (A1'de de yüksekse kaynak ikinci aşamanın sınıf dengeli ağırlığı, boyut öznitelikleri değil)."""
+    p = arm_preds(W)
+    L = ["kol      seed  negatif→ITC (slayt)  negatif→tümörlü (slayt)  pN0→pN0(i+) (hasta)  pN0 hasta"]
+    for s in sorted(p.seed.unique()):
+        ps = p[p.seed == s]
+        ref = ps[ps.arm == "ABMIL"].sort_values("slide")
+        y, sl = ref.label.values.astype(int), ref.slide.values
+        arms = [a for a in ("ABMIL", "A1", "A3", "ABMIL-Σ") if a in set(ps.arm)]
+        pred = {a: ps[ps.arm == a].set_index("slide").loc[sl, P_COLS].values.argmax(1) for a in arms}
+        full, t, est = patient_table(sl, y, pred)
+        for a in arms:
+            neg = y == 0
+            r_itc, r_pos = (pred[a][neg] == 1).mean(), (pred[a][neg] > 0).mean()
+            n0 = t == 0
+            L.append(f"{a:8s} {s:4d}  {r_itc:19.3f}  {r_pos:23.3f}  {int((est[a][n0] == 1).sum()):19d}  {int(n0.sum()):9d}")
+    open(os.path.join(out, "kontrol_pn0.txt"), "w").write("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
 # ----------------------------------------------------------------------------------------------------------- şekil 3
 def fig_confusion(cms, out):
     arms = list(cms)
@@ -459,6 +484,7 @@ def main():
     log = fig_dilemma(W, a.out)
     fig_maps(W, a.out)
     cms = table(W, a.out)
+    fp_itc(W, a.out)
     fig_confusion(cms, a.out)
     if not a.skip_robust:
         fig_robust(W, a.out, a.n_boot)
