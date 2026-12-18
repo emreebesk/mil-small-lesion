@@ -1042,3 +1042,11 @@ mi-ma AUC 0,880–0,903, A3 0,965–0,979.
 
 **Durum:** P14–P16'nın bütün ön-kayıtlı soruları kapandı. Bildiri için zorunlu deney kalmadı; P13 kanıt yayılımı tanısı
 ve ITC sınaması bildiri dışında (teze).
+
+## Şekil verisi (18 Aralık 2026, sonradan, betimleyici)
+
+`src/fig_export.py` (Colab) ve `src/figures.py` (yerel) bildiri şekillerini üretir. Yeni karar yok; yalnız bir ek betimleme:
+maskeli bütün tümörlü test slaytlarında (UNI seed 0) ABMIL-Σ'nın sigmoid ağırlık toplamında tümör çekirdeğinin payı ve A3'ün
+τ₁ üstü yama sayısı, P12b'deki softmax payının yanına konur (sekil_ikilem b, c). Bunlar önceden kayıtlı değildir; bildiride
+"sonradan, betimleyici" olarak verilir ve hiçbir hipotez testi bunlara dayanmaz. Harita slaytları elle değil fig_export'taki
+kuralla seçilir. Colab kontrolü: 17 harita slaytının 17'sinde yeniden hesaplanan sayım ve çap slides.csv ile birebir aynı.

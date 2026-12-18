@@ -1,0 +1,470 @@
+"""Bildiri şekilleri ve ana tablo. Girdi: Colab'da src.fig_export'un ürettiği figdata.zip + repodaki meta/. GPU gerekmez.
+
+Çıktılar (--out, her şekil PDF + PNG):
+  sekil_ikilem      4 panel: (a) softmax dikkatinin tümöre düşen payı, (b) ABMIL-Σ sigmoid toplamında tümör payı,
+                    (c) A3'ün ham skor sayımı, x = çekirdek tümör yaması sayısı; (d) dikkatten çap ↔ patolog çapı.
+                    (b) sonradan, betimleyici (docs/predictions.md P12b'ye ek).
+  sekil_haritalar   kurala göre seçilmiş 3 slayt × 4 sütun: tümör, ABMIL softmax, ABMIL-Σ sigmoid, A3 eşik üstü yamalar
+  harita_hepsi      fig_export'un seçtiği bütün slaytlar (seçim için, bildiriye girmez)
+  sekil_karisiklik  ABMIL / ABMIL-Σ / A3 karışıklık matrisleri (3 seed ortalaması)
+  sekil_saglamlik   A3 − A1 Macro-F1 ve mikro-makro AUC kazancı, hasta kümeli %95 GA, bütün koşular
+  tablo_ana.tex/.md 3 seed ortalama ± SS; ayrıca tablo_ana_seed.csv
+
+Kullanım: python -m src.figures --zip figdata.zip --out figures/ [--n-boot 2000]
+"""
+import argparse
+import os
+import zipfile
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib import font_manager  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+from scipy import ndimage  # noqa: E402
+from scipy.stats import spearmanr  # noqa: E402
+
+from .p13_eval import metrics  # noqa: E402
+from .pn_stage import patient_table, scores  # noqa: E402
+from .stage_gate import MPP, P_COLS, STEP, UNIT, confusion  # noqa: E402
+
+# Renkler: dataviz referans paleti. Kollar kategorik ilk 3 yuva (her çiftte CVD ΔE ≥ 12,6); kontrast uyarısı nedeniyle
+# kollar her yerde doğrudan etiketli. Sınıflar sıralı gri + işaret biçimi (baskıda da ayrışır).
+INK, INK2, GRID = "#191919", "#666666", "#e4e4e4"
+ARM = {"ABMIL": "#257de0", "ABMIL-Σ": "#f47230", "A3": "#00b894"}
+CLS = {1: ("ITC", "#9a9a9a", "^"), 2: ("Mikro", "#5c5c5c", "o"), 3: ("Makro", "#1f1f1f", "s")}
+TRUTH = "#ec4647"
+TISSUE = "#ececec"
+BLUES = LinearSegmentedColormap.from_list("blues", ["#f3f8fe", "#cce3fd", "#84b9f3", "#338ced", "#2370cd", "#1757ac",
+                                                    "#0e3d7e"])
+# haritalarda sıfıra yakın ağırlık dokunun gri tonuna karışır
+WMAP = LinearSegmentedColormap.from_list("wmap", [TISSUE, "#b6d5f8", "#6aabf1", "#2370cd", "#0e3d7e"])
+MM = STEP * UNIT * MPP / 1000  # bir yama adımı, mm (≈0,124)
+W1, W2 = 3.5, 7.16  # IEEE tek / çift sütun genişliği (inç)
+CLS_TR = ["Negatif", "ITC", "Mikro", "Makro"]
+
+
+def tr(x, nd=2):
+    return f"{x:.{nd}f}".replace(".", ",").replace("-", "−")
+
+
+def style():
+    fdir = "/usr/share/fonts/truetype/liberation"
+    if os.path.isdir(fdir):
+        for f in os.listdir(fdir):
+            if f.startswith("LiberationSerif"):
+                font_manager.fontManager.addfont(os.path.join(fdir, f))
+    plt.rcParams.update({
+        "font.family": "serif", "font.serif": ["Liberation Serif", "Times New Roman", "DejaVu Serif"],
+        "mathtext.fontset": "stix", "font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8,
+        "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7, "axes.linewidth": 0.6,
+        "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2,
+        "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.minor.width": 0.4, "ytick.minor.width": 0.4,
+        "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5, "axes.axisbelow": True,
+        "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42, "ps.fonttype": 42,
+        "savefig.dpi": 300, "savefig.bbox": "tight", "savefig.pad_inches": 0.02})
+
+
+def save(fig, out, name):
+    for ext in ("pdf", "png"):
+        fig.savefig(os.path.join(out, f"{name}.{ext}"))
+    plt.close(fig)
+    print(f"yazıldı: {name}")
+
+
+def comma_fmt(nd):
+    return FuncFormatter(lambda v, _: tr(v, nd))
+
+
+def log_fmt():
+    def f(v, _):
+        if v <= 0:
+            return ""
+        e = np.log10(v)
+        if abs(e - round(e)) > 1e-6:
+            return ""
+        e = int(round(e))
+        return {0: "1", 1: "10", 2: "100", 3: "1000"}.get(e, f"$10^{{{e}}}$")
+    return FuncFormatter(f)
+
+
+def arm_bar(ax, c):
+    """Kolun rengi: panelin üst kenarında kalın bir çizgi (metin rengi metin mürekkebinde kalır)."""
+    ax.plot([0, 1], [1, 1], transform=ax.transAxes, color=c, lw=2.4, clip_on=False, solid_capstyle="butt", zorder=6)
+
+
+def panel_tag(ax, t):
+    ax.text(-0.02, 1.04, t, transform=ax.transAxes, ha="right", va="bottom", fontsize=8, fontweight="bold", color=INK)
+
+
+# ----------------------------------------------------------------------------------------------------------- şekil 1
+def fig_dilemma(W, out):
+    m = pd.read_csv(os.path.join(W, "mass.csv"))
+    m = m[(m.label > 0) & (m.n_core > 0)].copy()
+    m["sig_share"] = m.sig_core / m.sig_total
+    m["n1p"] = m.raw_n1 + 1
+    D = pd.read_csv(os.path.join(W, "slides_p12_uni_s0.csv"))
+    T = D[D.role == "test"].merge(pd.read_csv("meta/lesion_stats.csv")[["slide", "largest_focus_mm"]], on="slide")
+    T = T[T.label > 0]
+
+    fig, axs = plt.subplots(1, 4, figsize=(W2, 1.95), gridspec_kw={"wspace": 0.48})
+    spec = [("softmax_core", "Tümördeki softmax payı", "ABMIL (softmax)", ARM["ABMIL"], "lin"),
+            ("sig_share", "Tümördeki sigmoid payı", "ABMIL-Σ (toplam)", ARM["ABMIL-Σ"], "log"),
+            ("n1p", "τ₁ üstü yama sayısı + 1", "A3 (ham skor sayımı)", ARM["A3"], "log")]
+    for ax, (col, ylab, title, c, ys), tag in zip(axs[:3], spec, "abc"):
+        for lab, (nm, gc, mk) in CLS.items():
+            t = m[m.label == lab]
+            ax.scatter(t.n_core, t[col], s=7, marker=mk, facecolor=gc, edgecolor="white", linewidth=0.3,
+                       alpha=0.85, label=nm, zorder=3)
+        ax.set_xscale("log")
+        ax.xaxis.set_major_formatter(log_fmt())
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        if ys == "log":
+            ax.set_yscale("log")
+            ax.yaxis.set_major_locator(LogLocator(base=10, numticks=6))
+            ax.yaxis.set_major_formatter(log_fmt())
+            ax.yaxis.set_minor_formatter(NullFormatter())
+        else:
+            ax.set_ylim(0, 1.04)
+            ax.yaxis.set_major_formatter(comma_fmt(1))
+        ax.set_xlabel("Tümör yaması sayısı")
+        ax.set_ylabel(ylab)
+        ax.set_title(title, color=INK, pad=3)
+        arm_bar(ax, c)
+        mi, ma = m[m.label == 2][col].median(), m[m.label == 3][col].median()
+        ax.text(0.97, 0.05, f"makro/mikro\nmedyan oranı {tr(ma / mi, 2)}×", transform=ax.transAxes, ha="right",
+                va="bottom", fontsize=6.5, color=INK, linespacing=1.1,
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.5))
+        panel_tag(ax, f"({tag})")
+    axs[0].legend(loc="center left", bbox_to_anchor=(0.0, 0.42), frameon=False, handletextpad=0.1, borderaxespad=0.2,
+                  markerscale=1.4)
+
+    ax = axs[3]
+    for lab, (nm, gc, mk) in CLS.items():
+        t = T[T.label == lab]
+        ax.scatter(t.largest_focus_mm, t.attn_diam.clip(lower=0.05), s=7, marker=mk, facecolor=gc, edgecolor="white",
+                   linewidth=0.3, alpha=0.85, zorder=3)
+    lim = (0.04, 40)
+    ax.plot(lim, lim, ls=(0, (3, 2)), color=INK2, lw=0.7, zorder=2)
+    for v in (0.2, 2.0):
+        ax.axvline(v, color=INK2, lw=0.5, ls=":")
+        ax.axhline(v, color=INK2, lw=0.5, ls=":")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lim)
+    ax.set_ylim(lim)
+    for a_ in (ax.xaxis, ax.yaxis):
+        a_.set_major_locator(LogLocator(base=10, numticks=5))
+        a_.set_major_formatter(FuncFormatter(lambda v, _: tr(v, 1) if v < 1 else f"{v:.0f}"))
+        a_.set_minor_formatter(NullFormatter())
+    ax.set_xlabel("Patolog çapı (mm)")
+    ax.set_ylabel("Dikkatten çap (mm)")
+    ax.set_title("A3: dikkatten çap", color=INK, pad=3)
+    arm_bar(ax, ARM["A3"])
+    rho = spearmanr(T.attn_diam, T.largest_focus_mm).statistic
+    ax.text(0.97, 0.05, f"ρ = {tr(rho, 2)}", transform=ax.transAxes, ha="right", va="bottom", fontsize=6.5, color=INK,
+            bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.5))
+    panel_tag(ax, "(d)")
+    save(fig, out, "sekil_ikilem")
+
+    rows = []
+    for col in ("n_core", "softmax_core", "sig_share", "n1p"):
+        mi, ma = m[m.label == 2][col].median(), m[m.label == 3][col].median()
+        rows.append(f"{col:14s} mikro medyan {mi:10.4g}  makro medyan {ma:10.4g}  oran {ma / mi:8.2f}  "
+                    f"ρ(n_core) {spearmanr(m.n_core, m[col]).statistic:.3f}")
+    rows.append(f"(d) dikkatten çap ↔ patolog çapı ρ {rho:.3f} (n={len(T)})")
+    return rows
+
+
+# ----------------------------------------------------------------------------------------------------------- şekil 2
+def grid_of(xy, vals, fill=np.nan):
+    g = np.round(xy / STEP).astype(int)
+    g -= g.min(0)
+    H, Wd = g[:, 1].max() + 1, g[:, 0].max() + 1
+    img = np.full((H, Wd), fill, float)
+    img[g[:, 1], g[:, 0]] = vals
+    return img, g
+
+
+def crop_box(core, tissue, min_mm, max_mm):
+    lab, n = ndimage.label(core, structure=np.ones((3, 3)))
+    if n == 0:
+        ys, xs = np.nonzero(tissue)
+        cy, cx = int(np.median(ys)), int(np.median(xs))
+        half = int(np.ceil(min_mm / MM / 2))
+        return cy - half, cy + half, cx - half, cx + half
+    big = np.argmax(np.bincount(lab.ravel())[1:]) + 1
+    ys, xs = np.nonzero(lab == big)
+    side = max(np.ptp(ys), np.ptp(xs)) + 1
+    side = int(np.clip(side * 1.6 + 4, min_mm / MM, max_mm / MM))
+    cy, cx = (ys.min() + ys.max()) // 2, (xs.min() + xs.max()) // 2
+    return cy - side // 2, cy - side // 2 + side, cx - side // 2, cx - side // 2 + side
+
+
+def sub(img, box, fill=np.nan):
+    y0, y1, x0, x1 = box
+    out = np.full((y1 - y0, x1 - x0), fill, float)
+    sy0, sx0 = max(y0, 0), max(x0, 0)
+    sy1, sx1 = min(y1, img.shape[0]), min(x1, img.shape[1])
+    if sy1 > sy0 and sx1 > sx0:
+        out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = img[sy0:sy1, sx0:sx1]
+    return out
+
+
+def map_row(axs, s, meta, Z, xy, pl):
+    raw, w = Z[f"{s}__raw"], Z[f"{s}__softmax"]
+    sig = Z.get(f"{s}__sig")
+    t1, t2 = Z[f"{s}__thr"]
+    p = pl[pl.slide == s]
+    frac = np.zeros(len(raw))
+    frac[p.idx.values] = p.frac.values
+    core = np.zeros(len(raw), bool)
+    core[p[(p.center == 1) | (p.frac >= 0.25)].idx.values] = True
+    tis, _ = grid_of(xy, 1.0, 0.0)
+    cimg, _ = grid_of(xy, core.astype(float), 0.0)
+    lab = int(meta.label)
+    box = crop_box(cimg > 0, tis > 0, {0: 2.5, 1: 1.5, 2: 2.5, 3: 6.0}[lab], 12.0)
+    tis_c, core_c = sub(tis, box, 0) > 0, sub(cimg, box, 0) > 0
+    ext = [0, (box[3] - box[2]) * MM, (box[1] - box[0]) * MM, 0]
+
+    def base(ax):
+        ax.imshow(np.where(tis_c, 0.0, np.nan), cmap=LinearSegmentedColormap.from_list("t", [TISSUE, TISSUE]),
+                  extent=ext, interpolation="nearest")
+
+    def contour(ax):
+        if core_c.any():
+            up = np.kron(core_c.astype(float), np.ones((8, 8)))
+            ys = (np.arange(up.shape[0]) + 0.5) / 8 * MM
+            xs = (np.arange(up.shape[1]) + 0.5) / 8 * MM
+            ax.contour(xs, ys, up, levels=[0.5], colors=[TRUTH], linewidths=0.8)
+
+    ax = axs[0]
+    base(ax)
+    fimg, _ = grid_of(xy, frac, 0.0)
+    f_c = sub(fimg, box, 0)
+    ax.imshow(np.where(f_c > 0, f_c, np.nan), cmap=LinearSegmentedColormap.from_list("r", ["#f7c6c6", "#b8282a"]),
+              vmin=0, vmax=1, extent=ext, interpolation="nearest")
+    contour(ax)
+
+    ax = axs[1]
+    base(ax)
+    wimg, _ = grid_of(xy, w / w.max(), np.nan)
+    ax.imshow(np.where(tis_c, sub(wimg, box), np.nan), cmap=WMAP, vmin=0, vmax=1, extent=ext, interpolation="nearest")
+    contour(ax)
+
+    ax = axs[2]
+    base(ax)
+    if sig is not None:
+        simg, _ = grid_of(xy, sig, np.nan)
+        ax.imshow(np.where(tis_c, sub(simg, box), np.nan), cmap=WMAP, vmin=0, vmax=1, extent=ext,
+                  interpolation="nearest")
+    contour(ax)
+
+    ax = axs[3]
+    base(ax)
+    rimg, _ = grid_of(xy, raw, -np.inf)
+    r_c = sub(rimg, box, -np.inf)
+    lvl = np.where(r_c > t2, 2.0, np.where(r_c > t1, 1.0, np.nan))
+    ax.imshow(lvl, cmap=LinearSegmentedColormap.from_list("a", ["#7fdcc8", "#00785f"]), vmin=1, vmax=2, extent=ext,
+              interpolation="nearest")
+    contour(ax)
+    ax.text(0.04, 0.96, f"{tr(meta.attn_diam, 2)} mm", transform=ax.transAxes, ha="left", va="top", fontsize=6,
+            color=INK, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+    for ax, c in zip(axs[1:], (meta.A0, meta.ABMIL_sig, meta.A3)):
+        ax.text(0.96, 0.04, pred_name(c), transform=ax.transAxes, ha="right", va="bottom", fontsize=6, color=INK,
+                fontweight="bold" if c == meta.label else "normal",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+
+    sb = {0: 0.5, 1: 0.5, 2: 0.5, 3: 2.0}[lab]
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.grid(False)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(GRID)
+        ax.set_xlim(ext[0], ext[1])
+        ax.set_ylim(ext[2], ext[3])
+    x0, y0 = ext[1] * 0.06, ext[2] * 0.92
+    axs[0].plot([x0, x0 + sb], [y0, y0], color=INK, lw=1.4, solid_capstyle="butt")
+    axs[0].text(x0 + sb / 2, y0 - ext[2] * 0.03, f"{tr(sb, 1)} mm", ha="center", va="bottom", fontsize=6, color=INK)
+
+
+def pred_name(c):
+    return CLS_TR[int(c)] if c >= 0 else "–"
+
+
+def fig_maps(W, out):
+    meta = pd.read_csv(os.path.join(W, "maps_meta.csv"))
+    Z = dict(np.load(os.path.join(W, "maps.npz")))
+    xy_all = np.load("meta/patch_coords.npz")
+    pl = pd.read_csv("meta/patch_labels.csv.gz")
+    pl = pl[pl.slide.isin(meta.slide)]
+    cols = [("Patolog", None), ("ABMIL", "ABMIL"), ("ABMIL-Σ", "ABMIL-Σ"), ("A3 (τ₁, τ₂)", "A3")]
+
+    def draw(rows, name, width):
+        side = (width - 0.3) / 4
+        fig, axs = plt.subplots(len(rows), 4, figsize=(width, (side + 0.05) * len(rows) + 0.2),
+                                gridspec_kw={"wspace": 0.04, "hspace": 0.06})
+        axs = np.atleast_2d(axs)
+        for i, (_, r) in enumerate(rows.iterrows()):
+            map_row(axs[i], r.slide, r, Z, xy_all[r.slide], pl)
+            xml = f"\n{tr(r.xml_mm, 2)} mm" if pd.notna(r.xml_mm) else ""
+            axs[i, 0].set_ylabel(f"{CLS_TR[int(r.label)]}{xml}", fontsize=6.5, color=INK, labelpad=2)
+        for j, (c, arm) in enumerate(cols):
+            axs[0, j].set_title(c, color=INK, pad=4, fontsize=7)
+            if arm:
+                arm_bar(axs[0, j], ARM[arm])
+        save(fig, out, name)
+
+    want = ["ABMIL 3 dedi, A3 düzeltti", "ABMIL 2 dedi, A3 düzeltti", "ABMIL-Σ tümörsüz dedi, A3 mikro dedi"]
+    rows = pd.concat([meta[meta.neden == w].head(1) for w in want])
+    if len(rows):
+        draw(rows, "sekil_haritalar", W1)
+    draw(meta, "harita_hepsi", W2)
+
+
+# ----------------------------------------------------------------------------------------------------------- tablo
+def arm_preds(W):
+    p = pd.read_csv(os.path.join(W, "preds.csv"))
+    p["arm"] = p.arm.replace({"A0": "ABMIL"})
+    return p
+
+
+def table(W, out):
+    p = arm_preds(W)
+    arms = [a for a in ("ABMIL", "ABMIL-Σ", "A3") if a in set(p.arm)]
+    rows, cms = [], {a: [] for a in arms}
+    for s in sorted(p.seed.unique()):
+        ps = p[p.seed == s]
+        ref = ps[ps.arm == arms[0]].sort_values("slide")
+        y, f, sl = ref.label.values.astype(int), ref.k.values.astype(int), ref.slide.values
+        P = {a: ps[ps.arm == a].set_index("slide").loc[sl, P_COLS].values.astype(float) for a in arms}
+        pred = {a: P[a].argmax(1) for a in arms}
+        full, t, est = patient_table(sl, y, pred)
+        for a in arms:
+            r = metrics(P[a], y, f)
+            pn = scores(t, est[a]) if len(full) else {"qwk": np.nan, "mi_ma": np.nan}
+            cms[a].append(confusion(y, pred[a]))
+            rows.append({"seed": s, "kol": a, "macro_f1": r["macro_f1"], "mm_auc": r["mm_auc"], "mm_conf": r["mm_conf"],
+                         "itc_auc": r["itc_auc"], "pn_qwk": pn["qwk"], "pn_mi_ma": pn["mi_ma"], "n_hasta": len(full)})
+    S = pd.DataFrame(rows)
+    S.to_csv(os.path.join(out, "tablo_ana_seed.csv"), index=False)
+    cols = [("macro_f1", "Macro-F1", 3), ("mm_auc", "Mi–Ma AUC", 3), ("mm_conf", "Mi↔Ma", 1), ("itc_auc", "ITC AUC", 3),
+            ("pn_qwk", "pN QWK", 3), ("pn_mi_ma", "pN1mi↔pN1", 1)]
+    g = S.groupby("kol")
+    md = ["| Kol | " + " | ".join(c[1] for c in cols) + " |", "|---" * (len(cols) + 1) + "|"]
+    tex = [r"\begin{table}[t]", r"\centering", r"\caption{3 seed ortalaması $\pm$ standart sapma (UNI, 1.350 test slaytı; "
+           r"hasta düzeyi 170 hasta).}", r"\label{tab:ana}", r"\setlength{\tabcolsep}{3pt}", r"\footnotesize",
+           r"\begin{tabular}{l" + "c" * len(cols) + "}", r"\toprule",
+           "Kol & " + " & ".join(c[1].replace("↔", r"$\leftrightarrow$") for c in cols) + r" \\", r"\midrule"]
+    for a in arms:
+        cells_md, cells_tex = [], []
+        for c, _, nd in cols:
+            mu, sd = g.get_group(a)[c].mean(), g.get_group(a)[c].std(ddof=1)
+            if nd == 1:
+                cells_md.append(f"{tr(mu, 1)} ± {tr(sd, 1)}")
+                cells_tex.append(f"{tr(mu, 1).replace(',', '{,}')}$\\pm${tr(sd, 1).replace(',', '{,}')}")
+            else:
+                cells_md.append(f"{tr(mu, nd)} ± {tr(sd, nd)}")
+                cells_tex.append(f"{tr(mu, nd).replace(',', '{,}')}$\\pm${tr(sd, nd).replace(',', '{,}')}")
+        name = {"ABMIL-Σ": r"ABMIL-$\Sigma$", "A3": r"\textbf{A3}"}.get(a, a)
+        md.append(f"| {a} | " + " | ".join(cells_md) + " |")
+        tex.append(f"{name} & " + " & ".join(cells_tex) + r" \\")
+    tex += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    open(os.path.join(out, "tablo_ana.md"), "w").write("\n".join(md) + "\n")
+    open(os.path.join(out, "tablo_ana.tex"), "w").write("\n".join(tex) + "\n")
+    print("\n".join(md))
+    return {a: np.mean(cms[a], axis=0) for a in arms}
+
+
+# ----------------------------------------------------------------------------------------------------------- şekil 3
+def fig_confusion(cms, out):
+    arms = list(cms)
+    fig, axs = plt.subplots(1, len(arms), figsize=(W2 * 0.78, 2.0), gridspec_kw={"wspace": 0.12})
+    for ax, a in zip(np.atleast_1d(axs), arms):
+        cm = cms[a]
+        rn = cm / np.maximum(cm.sum(1, keepdims=True), 1)
+        ax.imshow(rn, cmap=BLUES, vmin=0, vmax=1)
+        for i in range(4):
+            for j in range(4):
+                ax.text(j, i, f"{cm[i, j]:.0f}", ha="center", va="center", fontsize=7,
+                        color="white" if rn[i, j] > 0.55 else INK)
+        for i, j in ((2, 3), (3, 2)):
+            ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec=TRUTH, lw=1.2))
+        ax.set_xticks(range(4), CLS_TR, fontsize=6.5)
+        ax.set_yticks(range(4), CLS_TR if ax is np.atleast_1d(axs)[0] else [""] * 4, fontsize=6.5)
+        ax.grid(False)
+        ax.set_title(f"{a}  (mikro↔makro {cm[2, 3] + cm[3, 2]:.0f})", color=INK, pad=4)
+        arm_bar(ax, ARM[a])
+        ax.set_xlabel("Tahmin")
+    np.atleast_1d(axs)[0].set_ylabel("Gerçek")
+    save(fig, out, "sekil_karisiklik")
+
+
+# ----------------------------------------------------------------------------------------------------------- şekil 4
+def fig_robust(W, out, n_boot):
+    from .robust import compare
+    runs = [("auc", "UNI s0", "p12_uni_s0"), ("auc", "UNI s1", "p11_uni_s1"), ("auc", "UNI s2", "p11_uni_s2"),
+            ("auc", "CONCH s2", "p11_conch_s2")] + \
+           [(r, f"UNI s{s}", f"p16_{r}_uni_s{s}") for r in ("nll", "last") for s in (0, 1, 2)]
+    R = []
+    for rule, name, d in runs:
+        f = os.path.join(W, f"slides_{d}.csv")
+        if not os.path.exists(f):
+            continue
+        _, ci = compare(pd.read_csv(f), n_boot)
+        R.append((rule, name, ci[("A3", "A1")]["f1"], ci[("A3", "A1")]["mm"]))
+        print(f"{rule:5s} {name:9s} F1 {ci[('A3', 'A1')]['f1']}  mm {ci[('A3', 'A1')]['mm']}")
+    if not R:
+        return []
+    rule_tr = {"auc": "en iyi AUC", "nll": "en düşük kayıp", "last": "son epoch"}
+    fig, axs = plt.subplots(1, 2, figsize=(W1, 0.32 + 0.17 * len(R)), sharey=True, gridspec_kw={"wspace": 0.08})
+    ys = np.arange(len(R))[::-1]
+    for ax, k, lab in ((axs[0], 2, "Macro-F1 kazancı"), (axs[1], 3, "Mi–Ma AUC kazancı")):
+        for y, r in zip(ys, R):
+            d, lo, hi = r[k]
+            ax.plot([lo, hi], [y, y], color=ARM["A3"], lw=1.2, solid_capstyle="butt")
+            ax.plot(d, y, "o", ms=3.2, color=ARM["A3"], mec="white", mew=0.4)
+        ax.axvline(0, color=INK2, lw=0.6)
+        ax.set_xlabel(lab)
+        ax.xaxis.set_major_formatter(comma_fmt(2))
+        ax.grid(axis="y", visible=False)
+    for ax in axs:
+        for i in range(1, len(R)):
+            if R[i][0] != R[i - 1][0]:
+                ax.axhline(ys[i] + 0.5, color=GRID, lw=0.6)
+    axs[0].set_yticks(ys, [f"{r[1]} · {rule_tr[r[0]]}" for r in R], fontsize=6.5)
+    axs[0].set_ylim(-0.6, len(R) - 0.4)
+    save(fig, out, "sekil_saglamlik")
+    return R
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--zip", required=True)
+    ap.add_argument("--out", default="figures")
+    ap.add_argument("--n-boot", type=int, default=2000)
+    ap.add_argument("--skip-robust", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    W = os.path.join(a.out, "_veri")
+    os.makedirs(W, exist_ok=True)
+    zipfile.ZipFile(a.zip).extractall(W)
+    style()
+    log = fig_dilemma(W, a.out)
+    fig_maps(W, a.out)
+    cms = table(W, a.out)
+    fig_confusion(cms, a.out)
+    if not a.skip_robust:
+        fig_robust(W, a.out, a.n_boot)
+    open(os.path.join(a.out, "sekil_sayilari.txt"), "w").write("\n".join(log) + "\n")
+    print("\n".join(log))
+
+
+if __name__ == "__main__":
+    main()
