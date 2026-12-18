@@ -40,6 +40,8 @@ from .stage_gate import MPP, P_COLS, STEP, UNIT, confusion  # noqa: E402
 # kollar her yerde doğrudan etiketli. Sınıflar sıralı gri + işaret biçimi (baskıda da ayrışır).
 INK, INK2, GRID = "#191919", "#666666", "#e4e4e4"
 ARM = {"ABMIL": "#257de0", "ABMIL-Σ": "#f47230", "A3": "#00b894"}
+# bildiride görünen adlar (iç kodlar A1/A3 yalnız kodda kalır)
+NAME = {"ABMIL": "ABMIL", "ABMIL-Σ": "ABMIL-Σ", "A1": "ABMIL + eşik", "A3": "ABMIL + Boyut"}
 CLS = {1: ("ITC", "#9a9a9a", "^"), 2: ("Mikro", "#5c5c5c", "o"), 3: ("Makro", "#1f1f1f", "s")}
 TRUTH = "#ec4647"
 TISSUE = "#ececec"
@@ -93,7 +95,7 @@ def log_fmt():
         if abs(e - round(e)) > 1e-6:
             return ""
         e = int(round(e))
-        return {0: "1", 1: "10", 2: "100", 3: "1000"}.get(e, f"$10^{{{e}}}$")
+        return {0: "1", 1: "10", 2: "100"}.get(e, f"$10^{{{e}}}$")
     return FuncFormatter(f)
 
 
@@ -117,10 +119,10 @@ def fig_dilemma(W, out):
     T = T[T.label > 0]
 
     fig, axs = plt.subplots(1, 4, figsize=(W2, 1.95), gridspec_kw={"wspace": 0.48})
-    spec = [("softmax_core", "Tümördeki softmax payı", "ABMIL (softmax)", ARM["ABMIL"], "lin"),
-            ("sig_share", "Tümördeki sigmoid payı", "ABMIL-Σ (toplam)", ARM["ABMIL-Σ"], "log"),
-            ("n1p", "τ₁ üstü yama sayısı + 1", "A3 (ham skor sayımı)", ARM["A3"], "log")]
-    for ax, (col, ylab, title, c, ys), tag in zip(axs[:3], spec, "abc"):
+    spec = [("softmax_core", "Tümördeki softmax payı", "(a) ABMIL", ARM["ABMIL"], "lin"),
+            ("sig_share", "Tümördeki sigmoid payı", "(b) ABMIL-Σ", ARM["ABMIL-Σ"], "log"),
+            ("n1p", "τ₁ üstü yama sayısı + 1", "(c) ABMIL + Boyut: sayım", ARM["A3"], "log")]
+    for ax, (col, ylab, title, c, ys) in zip(axs[:3], spec):
         for lab, (nm, gc, mk) in CLS.items():
             t = m[m.label == lab]
             ax.scatter(t.n_core, t[col], s=7, marker=mk, facecolor=gc, edgecolor="white", linewidth=0.3,
@@ -138,13 +140,13 @@ def fig_dilemma(W, out):
             ax.yaxis.set_major_formatter(comma_fmt(1))
         ax.set_xlabel("Tümör yaması sayısı")
         ax.set_ylabel(ylab)
-        ax.set_title(title, color=INK, pad=3)
+        ax.set_title(title, color=INK, pad=4, loc="left")
         arm_bar(ax, c)
         mi, ma = m[m.label == 2][col].median(), m[m.label == 3][col].median()
-        ax.text(0.97, 0.05, f"makro/mikro\nmedyan oranı {tr(ma / mi, 2)}×", transform=ax.transAxes, ha="right",
+        ratio = tr(ma / mi, 2) if ma / mi < 10 else f"{ma / mi:.0f}"
+        ax.text(0.97, 0.05, f"makro/mikro\nmedyan oranı {ratio}×", transform=ax.transAxes, ha="right",
                 va="bottom", fontsize=6.5, color=INK, linespacing=1.1,
                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.5))
-        panel_tag(ax, f"({tag})")
     axs[2].legend(loc="upper left", frameon=False, handletextpad=0.1, borderaxespad=0.3, markerscale=1.4,
                   labelspacing=0.3)
 
@@ -170,12 +172,11 @@ def fig_dilemma(W, out):
     ax.axhline(0.075, color=INK2, lw=0.5, ls=(0, (1, 1.5)))  # eksen kırığı: altındaki satır τ1 üstü yaması olmayanlar
     ax.set_xlabel("Patolog çapı (mm)")
     ax.set_ylabel("Dikkatten çap (mm)")
-    ax.set_title("A3: dikkatten çap", color=INK, pad=3)
+    ax.set_title("(d) ABMIL + Boyut: çap", color=INK, pad=4, loc="left")
     arm_bar(ax, ARM["A3"])
     rho = spearmanr(T.attn_diam, T.largest_focus_mm).statistic
     ax.text(0.97, 0.05, f"ρ = {tr(rho, 2)}", transform=ax.transAxes, ha="right", va="bottom", fontsize=6.5, color=INK,
             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=GRID, lw=0.5))
-    panel_tag(ax, "(d)")
     save(fig, out, "sekil_ikilem")
 
     rows = []
@@ -260,7 +261,9 @@ def map_row(axs, s, meta, Z, xy, pl, wsi=None):
     tis_c, core_c = sub(tis, box, 0) > 0, sub(cimg, box, 0) > 0
     ext = [0, (box[3] - box[2]) * MM, (box[1] - box[0]) * MM, 0]
     if wsi is not None:
-        return map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, wsi)
+        mpp = wsi[1].get("mpp_x") or MPP
+        ext = [e * mpp / MPP for e in ext]
+        return map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, core_c, wsi, mpp)
 
     def base(ax):
         ax.imshow(np.where(tis_c, 0.0, np.nan), cmap=LinearSegmentedColormap.from_list("t", [TISSUE, TISSUE]),
@@ -333,9 +336,9 @@ def poly_lines(ax, polys, px_mm, color, lw):
                 path_effects=[patheffects.Stroke(linewidth=lw + 1.0, foreground="white", alpha=0.9), patheffects.Normal()])
 
 
-def map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, wsi):
+def map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, core_c, wsi, mpp):
     img, info = wsi
-    px_mm = MPP / 1000  # seviye-0 pikseli → mm (dikkatten çapla aynı sabit)
+    px_mm = mpp / 1000  # seviye-0 pikseli → mm, slaytın kendi mpp'si (ölçek çubuğu doğru olsun)
     gray = np.dot(img[..., :3].astype(np.float32), [0.299, 0.587, 0.114])
     pale = (255 - (255 - gray) * 0.45).astype(np.uint8)  # açık gri H&E: bindirmeler okunur
     pale = np.repeat(pale[..., None], 3, -1)
@@ -352,7 +355,17 @@ def map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, wsi):
     lvl = np.where(r_c > t2, 1.0, np.where(r_c > t1, 0.55, 0.0))
     overlay(axs[3], lvl, ext, LinearSegmentedColormap.from_list("a", ["#7fdcc8", "#00785f"]), amax=0.8)
     for j, ax in enumerate(axs):
-        poly_lines(ax, polys, px_mm, INK if j else "#111111", 0.7)
+        if polys:
+            poly_lines(ax, polys, px_mm, INK, 0.7)
+        elif core_c.any():  # annotasyon poligonu yoksa: yama etiketlerinden yumuşatılmış kontur
+            from matplotlib import patheffects
+            up = ndimage.gaussian_filter(np.kron(core_c.astype(float), np.ones((8, 8))), 3)
+            cell = ext[1] / core_c.shape[1]
+            ys = (np.arange(up.shape[0]) + 0.5) / 8 * cell
+            xs = (np.arange(up.shape[1]) + 0.5) / 8 * cell
+            cs = ax.contour(xs, ys, up, levels=[0.5], colors=[INK], linewidths=0.7, zorder=4)
+            cs.set(path_effects=[patheffects.Stroke(linewidth=1.7, foreground="white", alpha=0.9),
+                                 patheffects.Normal()])
     axs[3].text(0.04, 0.96, f"{tr(meta.attn_diam, 2)} mm", transform=axs[3].transAxes, ha="left", va="top", fontsize=6,
                 color=INK, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
     for ax, c in zip(axs[1:], (meta.A0, meta.ABMIL_sig, meta.A3)):
@@ -424,7 +437,7 @@ def fig_maps(W, out, wsi_zip=None):
     xy_all = np.load("meta/patch_coords.npz")
     pl = pd.read_csv("meta/patch_labels.csv.gz")
     pl = pl[pl.slide.isin(meta.slide)]
-    cols = [("Patolog", None), ("ABMIL", "ABMIL"), ("ABMIL-Σ", "ABMIL-Σ"), ("A3 (τ₁, τ₂)", "A3")]
+    cols = [("Patolog", None), ("ABMIL", "ABMIL"), ("ABMIL-Σ", "ABMIL-Σ"), ("ABMIL + Boyut", "A3")]
 
     def draw(rows, name, width, wsi=None):
         side = (width - 0.3) / 4
@@ -506,8 +519,8 @@ def table(W, out):
             else:
                 cells_md.append(f"{tr(mu, nd)} ± {tr(sd, nd)}")
                 cells_tex.append(f"{tr(mu, nd).replace(',', '{,}')}$\\pm${tr(sd, nd).replace(',', '{,}')}")
-        name = {"ABMIL-Σ": r"ABMIL-$\Sigma$", "A3": r"\textbf{A3}"}.get(a, a)
-        md.append(f"| {a} | " + " | ".join(cells_md) + " |")
+        name = {"ABMIL-Σ": r"ABMIL-$\Sigma$", "A3": r"\textbf{ABMIL + Boyut}"}.get(a, a)
+        md.append(f"| {NAME[a]} | " + " | ".join(cells_md) + " |")
         tex.append(f"{name} & " + " & ".join(cells_tex) + r" \\")
     tex += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
     open(os.path.join(out, "tablo_ana.md"), "w").write("\n".join(md) + "\n")
@@ -554,7 +567,7 @@ def fig_confusion(cms, out):
         ax.set_xticks(range(4), CLS_TR, fontsize=6.5)
         ax.set_yticks(range(4), CLS_TR if ax is np.atleast_1d(axs)[0] else [""] * 4, fontsize=6.5)
         ax.grid(False)
-        ax.set_title(f"{a}  (mikro↔makro {cm[2, 3] + cm[3, 2]:.0f})", color=INK, pad=4)
+        ax.set_title(f"{NAME[a]}  (mikro↔makro {cm[2, 3] + cm[3, 2]:.0f})", color=INK, pad=4)
         arm_bar(ax, ARM[a])
         ax.set_xlabel("Tahmin")
     np.atleast_1d(axs)[0].set_ylabel("Gerçek")
