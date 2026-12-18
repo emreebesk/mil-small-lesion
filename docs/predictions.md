@@ -996,3 +996,49 @@ ortalama farkı +0,003; anlamlı değil 0/3). Yalnız eşik ayarı (A1) pN1mi↔
 
 Sonradan gözlem (karar değiştirmez): A3'te gerçek pN0 hastaların yarıya yakını pN0(i+) tahmin ediliyor (seed 0'da 25/49);
 yanlış ITC çağrıları. Klinikte pN0 ile pN0(i+) arasında tedavi farkı küçük, ama bildiride sınırlılık olarak anılmalı.
+
+## P14 sonucu (18 Aralık 2026; `results/p14_rapor.txt`, hasta kümeli bootstrap)
+
+| seed | Macro-F1 ABMIL / ABMIL-Σ / A3 | mi-ma AUC | Mi↔Ma karışma | ITC AUC |
+|---|---|---|---|---|
+| 0 | 0,619 / 0,560 / 0,691 | 0,881 / 0,917 / 0,959 | 86 / 42 / 36 | 0,842 / 0,636 / 0,839 |
+| 1 | 0,650 / 0,548 / 0,702 | 0,870 / 0,927 / 0,958 | 73 / 40 / 34 | 0,861 / 0,615 / 0,852 |
+| 2 | 0,630 / 0,534 / 0,699 | 0,878 / 0,917 / 0,962 | 70 / 51 / 30 | 0,826 / 0,627 / 0,835 |
+| ort. | 0,633 / 0,547 / 0,697 | 0,876 / 0,920 / 0,960 | 76 / 44 / 33 | 0,843 / 0,626 / 0,842 |
+
+Farklar [%95 GA]: ABMIL-Σ − ABMIL mi-ma AUC +0,037 [−0,001, +0,075], +0,057 [+0,020, +0,092], +0,039 [+0,003, +0,075];
+ITC AUC −0,21 / −0,25 / −0,20 (hepsi anlamlı); Macro-F1 −0,06 / −0,10 / −0,10. A3 − ABMIL-Σ Macro-F1 +0,131 / +0,154 /
++0,165, mi-ma AUC +0,041 / +0,031 / +0,045 (hepsi anlamlı).
+
+**Kararlar.** a) 2/3 → bildiride "softmax nedensel" (müdahale kanıtı); dürüst ifade: mi-ma AUC artışı 3 seed'in 2'sinde
+anlamlı, üçüncüde sınırda; karışma üçünde de azalıyor (ortalama 76 → 44). b) A3 − ABMIL-Σ 3/3 → A3 bildirinin yöntemi,
+ABMIL-Σ taban. **Öngörü 1, 2, 3 tuttu.**
+
+Yorum: softmax boyutu siliyor (normalizasyonu kaldırınca mikro↔makro düzeliyor), toplam ise küçük lezyonu siliyor (ITC
+çöküyor, mikroların bir kısmı tümörsüz sanılıyor). A3 ikisini birden koruyan tek kol. Sonradan gözlem: ABMIL-Σ'nın `auc`
+epoch'ları geç (8–47), ABMIL'inki erken (1–7, birkaç istisna); toplama eğitim dinamiğini de değiştiriyor.
+
+## P15 son hâli (ABMIL-Σ dahil; `results/p15_pn.txt`)
+
+| | QWK (3 seed ort.) | pN1mi↔pN1 karışma (ort.) |
+|---|---|---|
+| ABMIL | 0,888 | 15,7 |
+| A1 | 0,869 | 15,7 |
+| ABMIL-Σ | 0,802 | 6,7 |
+| A3 | 0,891 | 7,7 |
+
+Karar değişmedi (öngörü 1 ve 2 tuttu). Ek: ABMIL-Σ pN1mi↔pN1 karışmasını A3 kadar azaltıyor ama küçük metastazları kaçırıp
+hastaları düşük evrelendiriyor; QWK düşüşü 3/3 anlamlı (−0,110, −0,059, −0,090). A3 − ABMIL-Σ QWK +0,121, +0,044, +0,103
+(2/3 anlamlı). Slayt düzeyindeki ikilem hasta düzeyinde de geçerli.
+
+## P16 (c, d) sonucu (`results/p16_rapor.txt`)
+
+**(c) `nll`:** A3 − A1 Macro-F1 +0,067 [+0,046, +0,087], +0,068 [+0,050, +0,088], +0,054 [+0,033, +0,074]; mi-ma AUC
++0,082 / +0,080 / +0,081. 3/3 → **öngörü tuttu**; kazancın küçüleceği tahmini tutmadı, kazanç aynı kaldı. Bu kuralda taban
+mi-ma AUC 0,880–0,903, A3 0,965–0,979.
+
+**(d) `last` (doğrulamaya bakmadan):** A3 − A1 Macro-F1 +0,038 [+0,014, +0,063], +0,061 [+0,040, +0,083], +0,064 [+0,041,
++0,087]; mi-ma AUC +0,088 / +0,087 / +0,093. 3/3 → **öngörü tuttu**. Kazanç checkpoint seçimine bağlı değil.
+
+**Durum:** P14–P16'nın bütün ön-kayıtlı soruları kapandı. Bildiri için zorunlu deney kalmadı; P13 kanıt yayılımı tanısı
+ve ITC sınaması bildiri dışında (teze).

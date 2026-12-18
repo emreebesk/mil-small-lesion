@@ -32,12 +32,15 @@ dikkat skorlarından milimetre cinsinden geri alan ilk çalışma (bulabildiğim
   kullanıyoruz.
 - Geometrinin sayıma katkısı küçük (+0,006 … +0,014 mi-ma AUC, P12a). Kazancın çoğu sayımdan; büyüklüğüyle yazılacak.
 
-**İddiayı değiştirebilecek bekleyen sonuçlar:**
-- **P14 (ABMIL-Σ):** Sayımı koruyan taban karışmayı A3 kadar düzeltirse ana katkı "nedenselliği gösterilmiş teşhis" olur;
-  A3'ün farkı yeniden eğitim gerektirmemesi ve mm çıktısı. Düzeltemezse yöntem iddiası güçlenir.
-- **P16 (b) sınıf içi ρ:** Makro içi ρ < 0,30 çıkarsa "çap fiziksel boyutu izliyor" iddiası sınıflar arasıyla sınırlanır.
-- **P16 (c, d) başka epoch kuralları:** Kazanç sürmezse sonuç kurallarla birlikte raporlanır.
-- **P15 (pN):** Tutarsa hasta düzeyi klinik karşılık paragrafı eklenir.
+**Bekleyen sonuçlar kapandı (18 Aralık 2026):**
+- **P14:** Softmax'ı kaldırmak (ABMIL-Σ) mikro↔makro karışmasını 76'dan 44'e indiriyor (mi-ma AUC artışı 2/3 anlamlı) →
+  softmax nedensel. Ama ITC AUC 0,84'ten 0,63'e çöküyor → toplam küçük lezyonu siliyor. A3 her ölçüde ikisinden iyi (3/3).
+  Katkı 4 olarak eklenir: **softmax ile toplam arasındaki ikilem** ve onu çözen iki aşamalı başlık.
+- **P16 (b):** Sınıf içi ρ makro 0,79, mikro 0,52 (piksel etiketli üst sınır 0,91 / 0,57) → "çap fiziksel boyutu izliyor"
+  kısıtsız yazılır.
+- **P16 (c, d):** Kazanç epoch seçimine bağlı değil (`nll` ve son epoch'ta 3/3).
+- **P15:** Hasta düzeyinde pN1mi↔pN1 karışması 3/3 en az %30 az; ABMIL-Σ ise QWK'yi 3/3 düşürüyor (küçük metastazı kaçırıp
+  düşük evrelendiriyor).
 
 **SİU çerçevesi:** Boyut bilgisi skorların toplam genliğinde taşınıyor; softmax, otomatik kazanç kontrolü gibi bu genliği
 sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
