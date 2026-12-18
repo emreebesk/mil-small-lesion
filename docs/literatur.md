@@ -54,7 +54,7 @@ sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
 | Kaynak | Ne söylüyor / ne kullanıyoruz | Durum |
 |---|---|---|
 | **Camelyon+** — Ling ve ark., Scientific Data 2025, DOI 10.1038/s41597-025-05586-5 (PMC12331887) | 4 sınıflı yeniden etiketleme. 1.399 slayttan 49'u elendi (26 tedavi yanıtı, 12 bulanıklık, 4 kalite, 4 şüpheli bölge, 3 boyama), 1.350 kaldı. Tablo 9, UNI 20×: ABMIL Macro-F1 59,6 ± 2,12, Gate-ABMIL 59,7, CLAM-SB 56,4, **CLAM-MB 66,6 ± 5,70 (en iyi)**, TransMIL 60,0. Protokol: tabakalı 5 katlı; yalnızca aynı hastanın aynı etiketli slaytları birlikte tutuluyor (katı hasta düzeyi değil). Sınıf başına sayı yok, yalnızca karışıklık matrisleri; ITC en zayıf sınıf. **Bizimle kıyas:** ABMIL 0,633, A3 0,697; protokol farklı, referans olarak yazılır | Doğrulandı |
-| **CAMELYON17** — Bándi ve ark., IEEE TMI 38(2), 2019 | Slayt kategorileri (makro > 2 mm; mikro > 0,2 mm ve/veya > 200 hücre, ≤ 2 mm; ITC ≤ 0,2 mm ve < 200 hücre). pN: pN0, pN0(i+) yalnız ITC, pN1mi mikro var makro yok, pN1 1–3 pozitif nod ve en az bir makro, pN2 4–9 pozitif nod ve en az bir makro. P15 kurallarımızla aynı. Merkezlere göre piksel aralığı 0,226–0,25 µm (Radboud ~0,243, Utrecht ~0,226, LabPON 0,25): mm dönüşümünde en fazla ~%5 sapma, sınırlılıklara bir cümle | İkinci el; PDF'ten teyit edilecek |
+| **CAMELYON17** — Bándi ve ark., IEEE TMI 38(2):550–560, 2019, DOI 10.1109/TMI.2018.2867350 | Slayt kategorileri (makro > 2 mm; mikro > 0,2 mm ve/veya > 200 hücre, ≤ 2 mm; ITC ≤ 0,2 mm ve < 200 hücre). pN: pN0, pN0(i+) yalnız ITC, pN1mi mikro var makro yok, pN1 1–3 pozitif nod ve en az bir makro, pN2 4–9 pozitif nod ve en az bir makro. P15 kurallarımızla aynı. Merkezlere göre piksel aralığı 0,226–0,25 µm (Radboud ~0,243, Utrecht ~0,226, LabPON 0,25): mm dönüşümünde en fazla ~%5 sapma, sınırlılıklara bir cümle. Yarışmada kappa 0,89 ile −0,13 arası (özet) | Künye ve kappa aralığı doğrulandı (özet); tanımlar ve piksel aralığı PDF'ten teyit edilecek |
 | **ABMIL** — Ilse ve ark., ICML 2018 | Taban model; kapılı dikkat, softmax ağırlıklı ortalama | Bilinen |
 
 ### 2.2 Toplama, sayım ve dikkat yoğunlaşması (yenilik sınırı)
@@ -66,8 +66,8 @@ sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
 | **Limitations of Normalization in Attention Mechanism** — Mudarisov ve ark., arXiv 2508.17821 | Softmax ve uzunluktan bağımsız her normalizasyonun içsel bir kapasite sınırı olduğu; seçilen token sayısı arttıkça ayırt etme gücünün düştüğü | Genel teori; isteğe bağlı atıf | Doğrulandı (arama özeti) |
 | **GIN** — Xu ve ark., ICLR 2019 | Ortalama ve maksimum toplayıcılar eleman sayısı farklı kümeleri ayırt edemez; toplam edebilir | Genel ilke; patoloji ya da boyut yok. Bizim teşhisimizin teorik dayanağı | Bilinen; atıf ayrıntısı yazımda kontrol |
 | **ACMIL** — Zhang ve ark., ECCV 2024, arXiv 2311.07125 | Dikkatin birkaç yamada yoğunlaştığını gösteriyor (Top-K birikimli dikkat; ikinci ele göre Camelyon16'da en yüksek 10 yamanın toplamı 0,87); bunu aşırı öğrenmeye bağlıyor, dikkati yaymaya çalışıyor | Boyuta ya da sayıma bağlamıyor; ikinci ele göre küçük tümörlerde dikkati yaymanın yerelleştirmeyi bozduğunu kısıt olarak yazıyorlar | Kavram doğrulandı; rakamlar ikinci el |
-| **AttriMIL** — Cai ve ark., Medical Image Analysis 2025, DOI 10.1016/j.media.2025.103631, arXiv 2404.00351 | Softmax öncesi skor u_i'yi kullanıyor; gerekçe: örnek sayısının etkisini kaldırıp torbalar arası karşılaştırma. Torba tahmini yine normalize. Veri: Camelyon16 (ikili), TCGA-NSCLC, UniToPatho | Ham skor kullanımının öncülü (yöntem bölümünde atıf). Boyut, sayım, evreleme yok | Doğrulandı (PDF) |
-| **Additive MIL** — Javed ve ark., NeurIPS 2022 | Tahminciyi her yamaya ayrı uygulayıp topluyor; ağırlıklar softmax ile normalize | **Sayımı korumuyor.** "Toplamı koruyan yöntem" diye atıf yapılmayacak | Doğrulandı |
+| **AttriMIL** — Cai ve ark., Medical Image Analysis 2025, DOI 10.1016/j.media.2025.103631, arXiv 2404.00351 | Öznitelik skoru s_i = u_i h_i c, u_i normalize edilmemiş dikkat (Denk. 7); gerekçe: örnek sayısının etkisini kaldırıp torbalar arası karşılaştırma. Torba tahmini Ŷ = b + Σ a_i h_i c, a_i = u_i / Σu_j ile normalize (Denk. 6). Sıralama kısıtı torbaların en yüksek skorlarını karşılaştırıyor (Denk. 10–11). Veri: Camelyon16 (ikili), TCGA-NSCLC, UniToPatho | Ham skor kullanımının öncülü (yöntem bölümünde atıf). Boyut, sayım, evreleme yok | Doğrulandı (arXiv v1, Denk. 6–7 18 Aralık'ta yeniden okundu) |
+| **Additive MIL** — Javed ve ark., NeurIPS 2022 | g(x) = Σ_i p(α_i f(x_i)), α_i = softmax_i(m(x)): yama katkılarını topluyor, ama dikkat ağırlıkları softmax ile toplamı 1 olacak biçimde ölçekleniyor; tümör büyüdükçe yama başı ağırlık küçülür | **Sayımı korumuyor.** Yazımda: "yama çıktılarını toplasa da dikkat ağırlıklarını softmax ile ölçekler". "Toplamı koruyan yöntem" diye atıf yapılmayacak | Doğrulandı |
 | **ASMIL** — arXiv 2603.06658 | "Normalize sigmoid": σ(z_i)/Σσ(z_j); toplam yine 1. Amaç dikkat yoğunlaşmasını yumuşatmak | Sayımı korumuyor; ABMIL-Σ tabanımızın yerini tutmaz | İkinci el |
 
 ### 2.3 Küçük lezyon, boyut ve uzamsal nicelleştirme
@@ -85,10 +85,10 @@ sabitliyor. Giriş ve mekanizma şekli bu dille yazılabilir.
 | Kaynak | Ne yapıyor | Bizden farkı | Durum |
 |---|---|---|---|
 | **Reward-Guided Distillation** — Jia ve ark., MICCAI 2026 (paper 1020) | Kendi NIMM veri setleri (231 negatif, 40 ITC, 76 mikro, 282 makro; CAMELYON17 değil); Shapley sıralamalı sahte-torba arıtma. F1 77,73, ITC F1 54,55, mikro F1 62,29 | Boyut ya da çap yok; farklı veri, rakamlar kıyaslanmaz | Doğrulandı (PDF) |
-| **HiLA-MIL / MambaMIL+** — Sun ve ark., Nature Communications, 14 Ağustos 2026, DOI 10.1038/s41467-026-76410-w | Çok kanserli lenf nodu metastazı, 4 sınıf; uçtan uca mimari | İkinci ele göre boyut yok | **Doğrulanmadı** (sayfa açılmadı); aynı ekibin MICCAI makalesi doğrulandı |
-| **MinEMIL** — Yao, Jia ve ark., IEEE ICME 2026 | Azınlık sınıflarına (ITC, mikro) duyarlı MIL | İkinci ele göre boyut yok | Doğrulanmadı |
+| **HiLA-MIL / MambaMIL+** — Sun, Yao, Jia, Zhu ve ark., "Weakly supervised artificial intelligence for multi-cancer detection of lymph node metastasis on whole slide images", Nature Communications, Ağustos 2026, DOI 10.1038/s41467-026-76410-w | Çok kanserli lenf nodu metastazı, 4 sınıf, NIMM; Vision Mamba, yüksek-düşük dikkat ayrıştırması | İkinci ele göre boyut, çap ya da sayım yok | **Doğrulanmadı.** Başlık, yazarlar ve DOI ikinci elden (iki ayrı yapay zekâ çıktısı tutarlı); nature.com ve PubMed sayfası buradan açılmadı. Açık erişim; tarayıcıda açılıp teyit edilecek |
+| **MinEMIL** — Yao, Jia, Liu, Sun, Zhang, Bo, Wang, Zhu, "MinEMIL: Minority-aware MIL for Fine-Grained Whole Slide Image Classification", IEEE ICME 2026, DOI 10.1109/ICME66108.2026.11791859 | 4 sınıf (negatif, ITC, mikro, makro). ABMIL/TransMIL/MambaMIL ile ön eğitim → yüksek dikkatli yamalar sınıf prototipi → istem güdümlü VAE ile ITC/mikro öznitelik sentezi; dikkatin epoch'lar arası ortalaması ve varyansıyla Top-K yama süzme; öğretmen-öğrenci (EMA). NIMM (629 slayt) ve yeniden etiketlenmiş CAMELYON17 (619 negatif, 47 ITC, 126 mikro, 208 makro; 1.000 slayt), 3 katlı çapraz doğrulama. CAMELYON17'de ABMIL F1 49,51, ITC F1 41,06, mikro F1 47,85; en iyisi MinEMIL (MambaMIL) F1 58,83 | Sorunu azınlık sınıf seyrekliği olarak ele alıyor. Lezyon boyutu yalnızca girişteki AJCC tanımında geçiyor; çap, sayım, bağlı bileşen ya da softmax normalizasyonu analizi yok. Dikkati yalnızca yama seçmek ve prototip için kullanıyor. **Çakışma yok; doğrudan ilgili çalışma, mutlaka atıf.** Rakamları farklı veri ve protokol, kıyaslanmaz | **Doğrulandı (tam metin, YTÜ IEEE erişimi, 18 Aralık)** |
 | **AceMIL** — Li ve ark., CVPR 2026 Findings | Sıralı (ordinal) MIL; CAMELYON17 pN QWK 0,4809 | Boyut mekanizması yok. pN rakamı P15 ile yan yana konmaz (bizim pN slayt etiketlerinden türetiliyor) | İkinci el |
-| **Lee ve Paeng 2018** | Piksel denetimli pN evrelemesi (QWK 0,9203) | Piksel etiketi kullanıyor | İlk tarama |
+| **Lee ve Paeng 2018** — arXiv 1805.12067 | Piksel denetimli pN evrelemesi; CAMELYON17 testinde QWK 0,9203 (yarışma sonrası) | Piksel etiketi kullanıyor | Doğrulandı (arXiv özeti) |
 | **From Patches to Patients** — Boutaj ve ark., arXiv 2606.10778 | Hasta düzeyi toplama | Yazımda içerik tekrar kontrol edilecek | Bağlantı doğrulandı (ilk tarama) |
 
 ### 2.5 SİU ve yayın kuralları
@@ -112,7 +112,8 @@ yoğunlaştığı gösterilmiş ve aşırı öğrenme açısından ele alınmı�
 karşılaştırılabilirliği örnek düzeyinde atıf için kullanılmıştır [AttriMIL]. Küçük tümörlerin MIL'de kaybolması ikili
 tespit için [CASiiMIL], uzamsal tümör oranı ise yama ya da yüzde düzeyinde [SMMILe, D'Amato] çalışılmıştır. Negatif, ITC,
 mikro ve makro ayrımı yapan güncel çalışmalar [Reward-Guided Distillation, HiLA-MIL, MinEMIL] ve sıralı evreleme [AceMIL]
-mimari ya da eğitim stratejisine odaklanır; hiçbiri sınıf tanımının dayandığı fiziksel lezyon boyutunu modellemez. Bu
+sorunu azınlık sınıf seyrekliği olarak ele alır ve mimari, öznitelik sentezi ya da eğitim stratejisine odaklanır
+[MinEMIL]; hiçbiri sınıf tanımının dayandığı fiziksel lezyon boyutunu modellemez. Bu
 çalışma, softmax normalizasyonunun boyut bilgisini evreleme açısından nasıl sıkıştırdığını ölçer ve boyutu piksel etiketi
 olmadan, ham dikkat skorlarından milimetre cinsinden geri alır.
 
@@ -120,8 +121,10 @@ olmadan, ham dikkat skorlarından milimetre cinsinden geri alır.
 
 ## 4. Açık doğrulamalar
 
-- HiLA-MIL (Nature Communications) ve MinEMIL: bağlantılar tarayıcıda açılacak.
-- Bándi 2019: piksel aralığı tablosu ve pN tanımları PDF'ten.
+- HiLA-MIL (Nature Communications): açık erişim, tarayıcıda açılıp başlık, yazar, DOI ve yöntem teyit edilecek.
+- Bándi 2019: piksel aralığı tablosu ve pN tanımları PDF'ten. Özetten doğrulanan: yarışmada 23 takım, 37 algoritma;
+  kappa 0,89 ile −0,13 arasında. İkinci elde geçen "en iyi topluluk 0,93" doğrulanmadı, kullanılmayacak.
+- Camelyon+ Tablo 9: CLAM-MB 66,6 değerinin Macro-F1 mi, ağırlıklı F1 mi olduğu PDF'ten teyit edilecek.
 - ACMIL: Top-10 rakamları ve küçük tümör kısıtı PDF'ten.
 - IEEE yapay zekâ politikası: IEEE'nin kendi sayfasından.
 - GIN: ilgili teorem/önerme numarası.
