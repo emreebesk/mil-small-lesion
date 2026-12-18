@@ -13,6 +13,7 @@
 Kullanım: python -m src.figures --zip figdata.zip --out figures/ [--n-boot 2000]
 """
 import argparse
+import json
 import os
 import zipfile
 
@@ -225,21 +226,41 @@ def sub(img, box, fill=np.nan):
     return out
 
 
-def map_row(axs, s, meta, Z, xy, pl):
+def slide_box(xy, pl_s, n, label):
+    """Kırpma kutusu: ızgara birimi (y0, y1, x0, x1) ve seviye-0 pikseli (x0, y0, x1, y1). Hücre i, seviye-0'da
+    [i·512, (i+1)·512) aralığını kaplar (yama sol üst köşesi xy·16, yama 512 px)."""
+    core = np.zeros(n, bool)
+    core[pl_s[(pl_s.center == 1) | (pl_s.frac >= 0.25)].idx.values] = True
+    tis, _ = grid_of(xy, 1.0, 0.0)
+    cimg, _ = grid_of(xy, core.astype(float), 0.0)
+    box = crop_box(cimg > 0, tis > 0, {0: 2.5, 1: 1.5, 2: 2.5, 3: 6.0}[int(label)], 12.0)
+    gmin = np.round(xy / STEP).astype(int).min(0)
+    px = STEP * UNIT
+    l0 = ((box[2] + gmin[0]) * px, (box[0] + gmin[1]) * px, (box[3] + gmin[0]) * px, (box[1] + gmin[1]) * px)
+    return box, tuple(int(v) for v in l0), core, tis, cimg
+
+
+def overlay(ax, vals, ext, cmap, amax=0.85):
+    """Değeri 0–1 olan ızgarayı renk + saydamlık olarak bindirir (0 = görünmez)."""
+    v = np.nan_to_num(vals, nan=0.0)
+    rgba = cmap(np.clip(v, 0, 1))
+    rgba[..., 3] = np.clip(v, 0, 1) * amax
+    ax.imshow(rgba, extent=ext, interpolation="nearest", zorder=2)
+
+
+def map_row(axs, s, meta, Z, xy, pl, wsi=None):
     raw, w = Z[f"{s}__raw"], Z[f"{s}__softmax"]
     sig = Z.get(f"{s}__sig")
     t1, t2 = Z[f"{s}__thr"]
     p = pl[pl.slide == s]
     frac = np.zeros(len(raw))
     frac[p.idx.values] = p.frac.values
-    core = np.zeros(len(raw), bool)
-    core[p[(p.center == 1) | (p.frac >= 0.25)].idx.values] = True
-    tis, _ = grid_of(xy, 1.0, 0.0)
-    cimg, _ = grid_of(xy, core.astype(float), 0.0)
     lab = int(meta.label)
-    box = crop_box(cimg > 0, tis > 0, {0: 2.5, 1: 1.5, 2: 2.5, 3: 6.0}[lab], 12.0)
+    box, _, core, tis, cimg = slide_box(xy, p, len(raw), lab)
     tis_c, core_c = sub(tis, box, 0) > 0, sub(cimg, box, 0) > 0
     ext = [0, (box[3] - box[2]) * MM, (box[1] - box[0]) * MM, 0]
+    if wsi is not None:
+        return map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, wsi)
 
     def base(ax):
         ax.imshow(np.where(tis_c, 0.0, np.nan), cmap=LinearSegmentedColormap.from_list("t", [TISSUE, TISSUE]),
@@ -304,11 +325,100 @@ def map_row(axs, s, meta, Z, xy, pl):
     axs[0].text(x0 + sb / 2, y0 - ext[2] * 0.03, f"{tr(sb, 1)} mm", ha="center", va="bottom", fontsize=6, color=INK)
 
 
+def poly_lines(ax, polys, px_mm, color, lw):
+    from matplotlib import patheffects
+    for ring in polys:
+        r = np.asarray(ring, float) * px_mm
+        ax.plot(r[:, 0], r[:, 1], color=color, lw=lw, zorder=4, solid_joinstyle="round",
+                path_effects=[patheffects.Stroke(linewidth=lw + 1.0, foreground="white", alpha=0.9), patheffects.Normal()])
+
+
+def map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, wsi):
+    img, info = wsi
+    px_mm = MPP / 1000  # seviye-0 pikseli → mm (dikkatten çapla aynı sabit)
+    gray = np.dot(img[..., :3].astype(np.float32), [0.299, 0.587, 0.114])
+    pale = (255 - (255 - gray) * 0.45).astype(np.uint8)  # açık gri H&E: bindirmeler okunur
+    pale = np.repeat(pale[..., None], 3, -1)
+    polys = info.get("polygons", [])
+    for j, ax in enumerate(axs):
+        ax.imshow(img if j == 0 else pale, extent=ext, interpolation="lanczos", zorder=1)
+    wimg, _ = grid_of(xy, w / w.max(), np.nan)
+    overlay(axs[1], np.where(tis_c, sub(wimg, box), np.nan), ext, WMAP)
+    if sig is not None:
+        simg, _ = grid_of(xy, sig, np.nan)
+        overlay(axs[2], np.where(tis_c, sub(simg, box), np.nan), ext, WMAP)
+    rimg, _ = grid_of(xy, raw, -np.inf)
+    r_c = sub(rimg, box, -np.inf)
+    lvl = np.where(r_c > t2, 1.0, np.where(r_c > t1, 0.55, 0.0))
+    overlay(axs[3], lvl, ext, LinearSegmentedColormap.from_list("a", ["#7fdcc8", "#00785f"]), amax=0.8)
+    for j, ax in enumerate(axs):
+        poly_lines(ax, polys, px_mm, INK if j else "#111111", 0.7)
+    axs[3].text(0.04, 0.96, f"{tr(meta.attn_diam, 2)} mm", transform=axs[3].transAxes, ha="left", va="top", fontsize=6,
+                color=INK, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+    for ax, c in zip(axs[1:], (meta.A0, meta.ABMIL_sig, meta.A3)):
+        ax.text(0.96, 0.04, pred_name(c), transform=ax.transAxes, ha="right", va="bottom", fontsize=6, color=INK,
+                fontweight="bold" if c == meta.label else "normal",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+    sb = {0: 0.5, 1: 0.5, 2: 0.5, 3: 2.0}[int(meta.label)]
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.grid(False)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(GRID)
+        ax.set_xlim(ext[0], ext[1])
+        ax.set_ylim(ext[2], ext[3])
+    x0, y0 = ext[1] * 0.06, ext[2] * 0.92
+    axs[0].plot([x0, x0 + sb], [y0, y0], color="white", lw=3.2, solid_capstyle="butt", zorder=5)
+    axs[0].plot([x0, x0 + sb], [y0, y0], color=INK, lw=1.6, solid_capstyle="butt", zorder=6)
+    axs[0].text(x0 + sb / 2, y0 - ext[2] * 0.03, f"{tr(sb, 1)} mm", ha="center", va="bottom", fontsize=6, color=INK,
+                zorder=6, bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.8))
+
+
+def figure_rows(meta):
+    want = ["ABMIL 3 dedi, A3 düzeltti", "ABMIL 2 dedi, A3 düzeltti", "ABMIL-Σ tümörsüz dedi, A3 mikro dedi"]
+    return pd.concat([meta[meta.neden == w].head(1) for w in want])
+
+
+def export_boxes(W, out):
+    """WSI kırpması için kutular (Colab: src.wsi_crops). Şekildeki ızgarayla aynı hesap."""
+    meta = pd.read_csv(os.path.join(W, "maps_meta.csv"))
+    Z = np.load(os.path.join(W, "maps.npz"))
+    xy_all = np.load("meta/patch_coords.npz")
+    pl = pd.read_csv("meta/patch_labels.csv.gz")
+    nm = pd.read_csv("meta/name_convert.csv").set_index("slide")["origin"]
+    fig_sl = set(figure_rows(meta).slide)
+    rows = []
+    for _, r in meta.iterrows():
+        n = len(Z[f"{r.slide}__raw"])
+        _, l0, _, _, _ = slide_box(xy_all[r.slide], pl[pl.slide == r.slide], n, r.label)
+        rows.append({"slide": r.slide, "origin": nm.get(r.slide, r.slide), "label": int(r.label), "x0": l0[0], "y0": l0[1],
+                     "x1": l0[2], "y1": l0[3], "sekil": int(r.slide in fig_sl)})
+    pd.DataFrame(rows).to_csv(os.path.join(out, "crop_boxes.csv"), index=False)
+    print(f"yazıldı: crop_boxes.csv ({len(rows)} slayt, şekilde {len(fig_sl)})")
+
+
+def load_wsi(path):
+    if not path or not os.path.exists(path):
+        return {}
+    from PIL import Image
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            if n.endswith(".json"):
+                info = json.loads(z.read(n))
+                img = np.asarray(Image.open(z.open(info["image"])).convert("RGB"))
+                out[info["slide"]] = (img, info)
+    print(f"WSI kırpmaları: {sorted(out)}")
+    return out
+
+
 def pred_name(c):
     return CLS_TR[int(c)] if c >= 0 else "–"
 
 
-def fig_maps(W, out):
+def fig_maps(W, out, wsi_zip=None):
     meta = pd.read_csv(os.path.join(W, "maps_meta.csv"))
     Z = dict(np.load(os.path.join(W, "maps.npz")))
     xy_all = np.load("meta/patch_coords.npz")
@@ -316,13 +426,13 @@ def fig_maps(W, out):
     pl = pl[pl.slide.isin(meta.slide)]
     cols = [("Patolog", None), ("ABMIL", "ABMIL"), ("ABMIL-Σ", "ABMIL-Σ"), ("A3 (τ₁, τ₂)", "A3")]
 
-    def draw(rows, name, width):
+    def draw(rows, name, width, wsi=None):
         side = (width - 0.3) / 4
         fig, axs = plt.subplots(len(rows), 4, figsize=(width, (side + 0.05) * len(rows) + 0.2),
                                 gridspec_kw={"wspace": 0.04, "hspace": 0.06})
         axs = np.atleast_2d(axs)
         for i, (_, r) in enumerate(rows.iterrows()):
-            map_row(axs[i], r.slide, r, Z, xy_all[r.slide], pl)
+            map_row(axs[i], r.slide, r, Z, xy_all[r.slide], pl, (wsi or {}).get(r.slide))
             xml = f"\n{tr(r.xml_mm, 2)} mm" if pd.notna(r.xml_mm) else ""
             axs[i, 0].set_ylabel(f"{CLS_TR[int(r.label)]}{xml}", fontsize=6.5, color=INK, labelpad=2)
         for j, (c, arm) in enumerate(cols):
@@ -343,10 +453,12 @@ def fig_maps(W, out):
                    ncol=2, frameon=False, fontsize=6, handlelength=1, handletextpad=0.3, columnspacing=0.8)
         save(fig, out, name)
 
-    want = ["ABMIL 3 dedi, A3 düzeltti", "ABMIL 2 dedi, A3 düzeltti", "ABMIL-Σ tümörsüz dedi, A3 mikro dedi"]
-    rows = pd.concat([meta[meta.neden == w].head(1) for w in want])
+    rows = figure_rows(meta)
     if len(rows):
         draw(rows, "sekil_haritalar", W1)
+        wsi = load_wsi(wsi_zip)
+        if all(s in wsi for s in rows.slide):
+            draw(rows, "sekil_haritalar_he", W1, wsi)
     draw(meta, "harita_hepsi", W2)
 
 
@@ -494,6 +606,7 @@ def main():
     ap.add_argument("--out", default="figures")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--skip-robust", action="store_true")
+    ap.add_argument("--wsi", default=None, help="src.wsi_crops çıktısı (wsi_crops.zip)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     W = os.path.join(a.out, "_veri")
@@ -501,7 +614,8 @@ def main():
     zipfile.ZipFile(a.zip).extractall(W)
     style()
     log = fig_dilemma(W, a.out)
-    fig_maps(W, a.out)
+    export_boxes(W, a.out)
+    fig_maps(W, a.out, a.wsi)
     cms = table(W, a.out)
     fp_itc(W, a.out)
     fig_confusion(cms, a.out)
