@@ -52,6 +52,7 @@ WMAP = LinearSegmentedColormap.from_list("wmap", [TISSUE, "#b6d5f8", "#6aabf1", 
 MM = STEP * UNIT * MPP / 1000  # bir yama adımı, mm (≈0,124)
 W1, W2 = 3.5, 7.16  # IEEE tek / çift sütun genişliği (inç)
 ZERO = 0.05  # log eksende "çap 0" satırının konumu
+HE_FADE = 0.7  # bindirme sütunlarında H&E koyuluğu (1 = özgün)
 CLS_TR = ["Negatif", "ITC", "Mikro", "Makro"]
 
 
@@ -339,9 +340,8 @@ def poly_lines(ax, polys, px_mm, color, lw):
 def map_row_wsi(axs, meta, ext, box, xy, raw, w, sig, t1, t2, tis_c, core_c, wsi, mpp):
     img, info = wsi
     px_mm = mpp / 1000  # seviye-0 pikseli → mm, slaytın kendi mpp'si (ölçek çubuğu doğru olsun)
-    gray = np.dot(img[..., :3].astype(np.float32), [0.299, 0.587, 0.114])
-    pale = (255 - (255 - gray) * 0.45).astype(np.uint8)  # açık gri H&E: bindirmeler okunur
-    pale = np.repeat(pale[..., None], 3, -1)
+    # renkli H&E, bindirme sütunlarında biraz açılmış (renk korunur, haritalar okunur)
+    pale = (255 - (255 - img[..., :3].astype(np.float32)) * HE_FADE).astype(np.uint8)
     polys = info.get("polygons", [])
     for j, ax in enumerate(axs):
         ax.imshow(img if j == 0 else pale, extent=ext, interpolation="lanczos", zorder=1)
