@@ -567,7 +567,7 @@ def fig_confusion(cms, out):
         ax.set_xticks(range(4), CLS_TR, fontsize=6.5)
         ax.set_yticks(range(4), CLS_TR if ax is np.atleast_1d(axs)[0] else [""] * 4, fontsize=6.5)
         ax.grid(False)
-        ax.set_title(f"{NAME[a]}  (mikro↔makro {cm[2, 3] + cm[3, 2]:.0f})", color=INK, pad=4)
+        ax.set_title(f"{NAME[a]}\nmikro↔makro karışma {cm[2, 3] + cm[3, 2]:.0f}", color=INK, pad=6, linespacing=1.3)
         arm_bar(ax, ARM[a])
         ax.set_xlabel("Tahmin")
     np.atleast_1d(axs)[0].set_ylabel("Gerçek")
